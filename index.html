@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lockin</title>
+<meta name="claude:search" content="Lockin is a personal focus timer that films you while you study and turns each session into a short timelapse video. It has stopwatch, goal and Pomodoro modes, a camera-off mode, and tracks streaks, daily bar charts and heatmaps of when you work. It looks like a black app with an orange accent, similar to a study-with-me focus camera.">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--s1:#0e0e0e;--s2:#181818;--s3:#232323;--line:#262626;--ink:#f4f1ec;--mut:#8f8b85;--acc:#ff6a13;--acc2:#ffb27a;--ok:#5fd08a;--bad:#ff5a5a;--r:18px;--f:'Space Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f);overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 92px)}
+header{display:flex;align-items:center;gap:10px;height:48px}
+header h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.02em}
+.logo{width:30px;height:30px;flex:none}
+.pill{margin-left:auto;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;background:var(--s1);border:1px solid var(--line);padding:4px 10px;border-radius:99px}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--mut)}
+.pill.ok i{background:var(--ok)}.pill.warn i{background:var(--acc)}
+section[hidden]{display:none}
+.stage{position:relative;aspect-ratio:4/3;background:var(--s1);border-radius:var(--r);overflow:hidden;margin-top:6px;border:1px solid var(--line)}
+@media(min-width:700px){.stage{aspect-ratio:16/9}}
+.stage video{width:100%;height:100%;object-fit:cover;display:block}
+.stage video.mir{transform:scaleX(-1)}
+.off{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:var(--mut);font-size:15px}
+.off svg{width:44px;height:44px;opacity:.8}
+.off b{color:var(--ink);font-weight:600}
+.rec{position:absolute;top:12px;left:12px;display:none;align-items:center;gap:7px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600}
+.rec i{width:9px;height:9px;border-radius:50%;background:var(--acc);animation:bl 1.4s infinite}
+.rec.paused i{animation:none;background:var(--mut)}
+@keyframes bl{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.rec i{animation:none}}
+.phase{position:absolute;top:12px;right:12px;background:var(--acc);color:#000;font-weight:700;font-size:13px;padding:4px 10px;border-radius:99px;display:none}
+.phase.brk{background:var(--ink)}
+.clock{font-size:clamp(64px,19vw,112px);font-weight:600;letter-spacing:-.04em;line-height:1;text-align:center;margin:22px 0 4px;font-variant-numeric:tabular-nums}
+.csub{text-align:center;color:var(--mut);font-size:15px;min-height:22px}
+.today{margin:14px auto 0;max-width:360px}
+.today .bar{height:6px;background:var(--s2);border-radius:9px;overflow:hidden}
+.today .bar i{display:block;height:100%;background:var(--acc);width:0}
+.today p{margin:6px 0 0;font-size:13px;color:var(--mut);display:flex;justify-content:space-between}
+.setup{margin-top:20px;display:grid;gap:14px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:4px}
+.seg button{padding:10px 6px;border-radius:10px;font-weight:600;color:var(--mut);min-height:44px}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--ink)}
+.opt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.chip{background:var(--s1);border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:40px;font-size:15px;color:var(--ink)}
+.chip[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.step{display:flex;align-items:center;gap:6px;background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 12px}
+.step span{font-size:13px;color:var(--mut);margin-right:4px}
+.step input{width:46px;text-align:center;background:none;border:0;font-size:16px;font-weight:600;padding:0}
+.step button{width:36px;height:36px;border-radius:9px;background:var(--s2);font-size:18px;line-height:1}
+.row{display:flex;align-items:center;gap:12px;background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-height:52px}
+.row label{flex:1}
+.row small{display:block;color:var(--mut);font-size:13px;line-height:1.35}
+.sw{position:relative;width:50px;height:30px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;background:var(--s3);border-radius:99px;transition:.2s;pointer-events:none}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--ink);transition:.2s}
+.sw input:checked+i{background:var(--acc)}
+.sw input:checked+i::after{transform:translateX(20px);background:#000}
+.sw input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
+.txt{width:100%;background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:13px 14px;font-size:16px}
+.txt::placeholder{color:var(--mut)}
+.recent{display:flex;gap:8px;flex-wrap:wrap}
+.recent .chip{font-size:14px;padding:6px 12px;min-height:36px}
+.acts{display:flex;gap:10px;margin-top:22px}
+.btn{flex:1;min-height:56px;border-radius:16px;font-weight:700;font-size:18px;background:var(--s2);color:var(--ink)}
+.btn.p{background:var(--acc);color:#000}
+.btn.s{font-size:16px;min-height:48px}
+.btn:disabled{opacity:.45}
+.note{color:var(--mut);font-size:14px;text-align:center;margin:12px 0 0;min-height:1px}
+h2{font-size:30px;line-height:1.1;letter-spacing:-.03em;margin:18px 0 14px}
+h3{font-size:17px;margin:26px 0 10px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.card b.a{color:var(--acc)}
+.card span{font-size:13px;color:var(--mut)}
+.tabs2{display:flex;gap:6px;margin-bottom:12px}
+.tabs2 .chip{min-height:36px;padding:6px 12px;font-size:14px}
+.bars{display:flex;align-items:flex-end;gap:4px;height:160px;padding-top:18px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.bars i{display:block;width:100%;max-width:34px;background:var(--s3);border-radius:6px 6px 2px 2px;min-height:3px;position:relative}
+.bars i.on{background:var(--acc)}
+.bars i em{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;color:var(--mut);white-space:nowrap;padding-bottom:2px}
+.bars small{font-size:11px;color:var(--mut);height:15px;white-space:nowrap}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px}
+.heat i,.hrs i{display:block;aspect-ratio:1;border-radius:3px;background:var(--s2)}
+.heatwrap{display:flex;gap:6px}
+.dlab{display:grid;grid-template-rows:repeat(7,1fr);gap:3px;font-size:10px;color:var(--mut);line-height:1}
+.dlab span{display:flex;align-items:center}
+.hrs{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;flex:1}
+.hlab{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;font-size:10px;color:var(--mut);margin:4px 0 0 0}
+.legend{display:flex;align-items:center;gap:4px;justify-content:flex-end;font-size:11px;color:var(--mut);margin-top:8px}
+.legend i{width:11px;height:11px;border-radius:3px}
+.lbl{display:grid;gap:8px}
+.lbl div{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.lbl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbl i{height:10px;border-radius:9px;background:var(--acc);display:block}
+.lbl em{font-style:normal;color:var(--mut);font-size:13px}
+.day{margin-top:20px}
+.day h4{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);font-weight:500;margin:0 0 8px}
+.item{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:8px;margin-bottom:8px}
+.th{width:64px;height:48px;border-radius:10px;background:var(--s2);flex:none;object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--mut)}
+.th svg{width:22px;height:22px}
+.item .m{flex:1}
+.item .m b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .m small{color:var(--mut);font-size:13px}
+.item .d{font-weight:700;font-variant-numeric:tabular-nums;padding-right:6px}
+.empty{color:var(--mut);text-align:center;padding:40px 10px}
+nav.tb{position:fixed;left:0;right:0;bottom:0;background:rgba(0,0,0,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tb div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+nav.tb a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 8px;color:var(--mut);text-decoration:none;font-size:12px;font-weight:500;min-height:56px}
+nav.tb a svg{width:24px;height:24px}
+nav.tb a[aria-current=page]{color:var(--acc)}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.scrim[hidden]{display:none}
+.sheet{background:var(--s1);border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
+@media(min-width:700px){.scrim{align-items:center}.sheet{border-radius:24px;border-bottom:1px solid var(--line);max-height:88vh}}
+.sheet h2{margin-top:4px}
+.big{font-size:56px;font-weight:700;letter-spacing:-.04em;line-height:1;color:var(--acc);font-variant-numeric:tabular-nums}
+.meta{color:var(--mut);font-size:14px;margin:6px 0 14px}
+.clip{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:4/3;border:1px solid var(--line)}
+.clip video{width:100%;height:100%;object-fit:contain;display:block}
+.clip .off{background:var(--s1)}
+.prog{width:70%;height:6px;background:var(--s3);border-radius:9px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.grid2 .btn{min-height:48px;font-size:15px}
+.danger{color:var(--bad)}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:20;display:flex;align-items:center;justify-content:center;padding:20px}
+.dlg[hidden]{display:none}
+.dlg>div{background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:20px;max-width:380px;width:100%}
+.dlg p{margin:0 0 16px}
+.dlg .acts{margin-top:0}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%);background:var(--ink);color:#000;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;z-index:30;max-width:90vw;text-align:center}
+.toast[hidden]{display:none}
+.banner{background:var(--s1);border:1px solid var(--acc);border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px}
+.banner[hidden]{display:none}
+.banner .acts{margin-top:10px}
+.prefs{display:grid;gap:10px}
+.small{font-size:13px;color:var(--mut)}
+.dark{position:fixed;inset:0;background:#000;z-index:40;cursor:none;touch-action:none;user-select:none;-webkit-user-select:none}
+.dark[hidden]{display:none}
+.dark .dc{position:absolute;transform:translate(-50%,-50%);color:#262626;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dark .dt{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 48px);text-align:center;color:#5a5a5a;font-size:14px;transition:opacity 1.2s}
+.act{display:flex;height:12px;border-radius:9px;overflow:hidden;background:var(--s2);margin:14px 0 8px;gap:1px}
+.act i{display:block;height:100%;flex:1}
+.actk{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut)}
+.actk span{display:flex;align-items:center;gap:6px}
+.actk b{width:9px;height:9px;border-radius:50%;display:inline-block}
+.actnote{font-size:13px;color:var(--mut);margin:12px 0 0}
+#darkRow{margin-top:10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#ff6a13"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#000" stroke-width="3"/><circle cx="16" cy="16" r="3.4" fill="#000"/></svg>
+    <h1>Lockin</h1>
+    <span class="pill" id="pill"><i></i><span>Connecting</span></span>
+  </header>
+
+  <section id="v-focus">
+    <div class="banner" id="recover" hidden></div>
+    <div class="stage" id="stage">
+      <video id="cam" playsinline muted autoplay></video>
+      <div class="off" id="stageOff"></div>
+      <div class="rec" id="rec"><i></i><span id="recTxt">REC</span></div>
+      <div class="phase" id="phase"></div>
+    </div>
+    <div class="clock" id="clock">00:00</div>
+    <div class="csub" id="csub">Stopwatch</div>
+    <div class="today" id="today"><div class="bar"><i id="todayBar"></i></div><p><span id="todayTxt">Today 0m</span><span id="todayGoal"></span></p></div>
+    <div class="setup" id="setup">
+      <div class="seg" id="modes">
+        <button data-mode="stopwatch" aria-pressed="true">Stopwatch</button>
+        <button data-mode="goal" aria-pressed="false">Goal</button>
+        <button data-mode="pomo" aria-pressed="false">Pomodoro</button>
+      </div>
+      <div class="opt" id="optGoal" hidden></div>
+      <div class="opt" id="optPomo" hidden>
+        <div class="step"><span>Focus</span><button data-k="pomoFocus" data-d="-5" aria-label="Less focus time">−</button><input id="pf" inputmode="numeric" aria-label="Focus minutes"><button data-k="pomoFocus" data-d="5" aria-label="More focus time">+</button></div>
+        <div class="step"><span>Break</span><button data-k="pomoBreak" data-d="-1" aria-label="Shorter break">−</button><input id="pb" inputmode="numeric" aria-label="Break minutes"><button data-k="pomoBreak" data-d="1" aria-label="Longer break">+</button></div>
+        <div class="step"><span>Rounds</span><button data-k="pomoRounds" data-d="-1" aria-label="Fewer rounds">−</button><input id="pr" inputmode="numeric" aria-label="Rounds"><button data-k="pomoRounds" data-d="1" aria-label="More rounds">+</button></div>
+      </div>
+      <div class="row"><label for="camT">Camera<small id="camSmall">Films you and makes a timelapse</small></label><span class="sw"><input type="checkbox" id="camT"><i></i></span></div>
+      <input class="txt" id="label" maxlength="60" placeholder="What are you working on?" autocomplete="off">
+      <div class="recent" id="recent"></div>
+    </div>
+    <div class="acts" id="acts">
+      <button class="btn p" id="startBtn">Start</button>
+      <button class="btn" id="pauseBtn" hidden>Pause</button>
+      <button class="btn" id="endBtn" hidden>End</button>
+    </div>
+    <div class="acts" id="darkRow" hidden><button class="btn s" id="darkBtn">Dark screen</button></div>
+    <p class="note" id="note"></p>
+  </section>
+
+  <section id="v-history" hidden>
+    <h2>History</h2>
+    <div class="acts" id="impRow" hidden style="margin:0 0 14px"><button class="btn s" id="impBtn">Import from camera copy</button></div>
+    <div id="hist"></div>
+  </section>
+
+  <section id="v-stats" hidden>
+    <h2 id="statTitle">Stats</h2>
+    <div class="cards" id="cards"></div>
+    <h3>Focus time</h3>
+    <div class="tabs2" id="rangeTabs">
+      <button class="chip" data-r="7" aria-pressed="true">7 days</button>
+      <button class="chip" data-r="30" aria-pressed="false">30 days</button>
+      <button class="chip" data-r="12w" aria-pressed="false">12 weeks</button>
+    </div>
+    <div class="bars" id="bars"></div>
+    <h3>Every day</h3>
+    <div class="heatwrap" id="calwrap"><div class="dlab"><span>M</span><span></span><span>W</span><span></span><span>F</span><span></span><span>S</span></div><div class="heat" id="cal"></div></div>
+    <div class="legend">Less<i style="background:#181818"></i><i style="background:rgba(255,106,19,.3)"></i><i style="background:rgba(255,106,19,.55)"></i><i style="background:rgba(255,106,19,.8)"></i><i style="background:#ff6a13"></i>More</div>
+    <h3>When you work</h3>
+    <div class="heatwrap"><div class="dlab"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="hrs" id="hrs"></div></div>
+    <div class="heatwrap"><div class="dlab" style="visibility:hidden"><span>M</span></div><div class="hlab" id="hlab" style="flex:1"></div></div>
+    <h3>What you were doing</h3>
+    <div id="actStats"></div>
+    <h3>By subject</h3>
+    <div class="lbl" id="lbls"></div>
+  </section>
+
+  <section id="v-prefs" hidden>
+    <h2>Settings</h2>
+    <div class="prefs">
+      <div class="row"><label for="dg">Daily goal<small>Minutes of focus you aim for each day</small></label><div class="step"><button data-k="dailyGoal" data-d="-15" aria-label="Lower daily goal">−</button><input id="dg" inputmode="numeric"><button data-k="dailyGoal" data-d="15" aria-label="Raise daily goal">+</button></div></div>
+      <div class="row"><label for="ls">Timelapse length<small>Seconds in each finished video</small></label><div class="step"><button data-k="lapseSec" data-d="-5" aria-label="Shorter timelapse">−</button><input id="ls" inputmode="numeric"><button data-k="lapseSec" data-d="5" aria-label="Longer timelapse">+</button></div></div>
+      <div class="row"><label for="mirT">Mirror camera<small>Shows and records you like a mirror</small></label><span class="sw"><input type="checkbox" id="mirT"><i></i></span></div>
+      <div class="row"><label for="sndT">Sounds<small>A chime when a goal or Pomodoro round ends</small></label><span class="sw"><input type="checkbox" id="sndT"><i></i></span></div>
+      <div class="row"><label for="darkT">Dark screen<small>During a session the screen goes black after 15 seconds untouched, to save battery. The timer and camera keep going. Tap to wake.</small></label><span class="sw"><input type="checkbox" id="darkT"><i></i></span></div>
+      <div class="row"><label for="actT">Activity check<small>After each filmed session, Claude looks at 16 frames and tells studying, phone, eating, goofing off and away apart.</small></label><span class="sw"><input type="checkbox" id="actT"><i></i></span></div>
+      <div class="row"><label>Sync<small id="syncInfo">Checking…</small></label></div>
+      <div class="row" id="sendAllRow" hidden><label>Send to Lockin<small id="sendAllInfo">Saves your unsent sessions into one small file. Open your synced Lockin, go to History and tap Import from camera copy.</small></label><button class="chip" id="sendAllBtn">Send</button></div>
+      <div class="row"><label>Video storage<small id="storeInfo">Videos sync with your sessions.</small></label></div>
+      <div class="row" id="instRow" hidden><label>Computer app<small>Open Lockin in its own window with its own icon.</small></label><button class="chip" id="instBtn">Install</button></div>
+    </div>
+  </section>
+</div>
+
+<nav class="tb" aria-label="Sections"><div>
+  <a href="#focus" data-v="focus" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>Focus</a>
+  <a href="#history" data-v="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>History</a>
+  <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Stats</a>
+  <a href="#prefs" data-v="prefs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+</div></nav>
+
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+  <h2 id="shTitle">Session done</h2>
+  <div class="big" id="shDur">0m</div>
+  <div class="meta" id="shMeta"></div>
+  <input class="txt" id="shLabel" maxlength="60" placeholder="What did you work on?" style="margin-bottom:12px">
+  <div class="clip" id="shClip"><video id="shVid" playsinline muted loop autoplay></video><div class="off" id="shOff"></div></div>
+  <div id="shAct"></div>
+  <div class="grid2">
+    <button class="btn s" id="shSaveVid">Save video</button>
+    <button class="btn s" id="shSticker">Save sticker</button>
+    <button class="btn s" id="shAttach">Add a clip</button>
+    <button class="btn s" id="shCheck" hidden>Check activity</button>
+    <button class="btn s p" id="shSend" hidden>Send to Lockin</button>
+    <button class="btn s danger" id="shDel">Delete</button>
+  </div>
+  <input type="file" id="clipFile" accept="video/*" hidden>
+  <input type="file" id="impFile" accept=".json,application/json" hidden>
+  <div class="acts"><button class="btn p" id="shClose">Done</button></div>
+</div></div>
+
+<div class="dlg" id="dlg" hidden><div role="alertdialog" aria-modal="true"><p id="dlgTxt"></p><div class="acts"><button class="btn s" id="dlgNo">Cancel</button><button class="btn s p" id="dlgYes">OK</button></div></div></div>
+<div class="toast" id="toast" hidden></div>
+<div class="dark" id="dark" hidden aria-label="Screen is dark. Tap to wake."><div class="dc" id="darkClock"></div><div class="dt" id="darkTip">Still recording. Tap anywhere to wake.</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const pad=n=>String(n).padStart(2,'0');
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const UA=navigator.userAgent;
+const DEVICE=/iPhone|iPod|Android.+Mobile/.test(UA)?'phone':(/iPad/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1))?'tablet':'laptop';
+const MIN=60000, HOUR=3600000, DAY=86400000;
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+const DEVICE_ID=ls.get('lockin.dev')||(()=>{const d=rid();ls.set('lockin.dev',d);return d})();
+
+const fmtClock=ms=>{ms=Math.max(0,ms);const t=Math.floor(ms/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return h?`${h}:${pad(m)}:${pad(s)}`:`${pad(m)}:${pad(s)}`};
+const fmtDur=ms=>{if(ms<MIN)return Math.round(ms/1000)+'s';const m=Math.round(ms/MIN),h=Math.floor(m/60);return h?`${h}h ${m%60}m`:`${m}m`};
+const fmtHrs=ms=>{const h=ms/HOUR;return h>=10?Math.round(h)+'h':h>=1?h.toFixed(1).replace(/\.0$/,'')+'h':Math.round(ms/MIN)+'m'};
+const dayKey=ts=>{const d=new Date(ts);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const dayStart=ts=>{const d=new Date(ts);d.setHours(0,0,0,0);return d.getTime()};
+const addDays=(ts,n)=>{const d=new Date(ts);d.setDate(d.getDate()+n);return d.getTime()};
+const fmtTime=ts=>new Date(ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const fmtDay=ts=>{const t=dayStart(Date.now()),d=dayStart(ts);if(d===t)return 'Today';if(d===addDays(t,-1))return 'Yesterday';return new Date(ts).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})};
+const MODES={stopwatch:'Stopwatch',goal:'Goal',pomo:'Pomodoro'};
+const ICON_CAMOFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>';
+const ICON_CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>';
+
+/* ---------- small UI helpers ---------- */
+let toastT;
+const toast=msg=>{const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)};
+const ask=(msg,yes='OK',no='Cancel')=>new Promise(res=>{const d=$('#dlg');$('#dlgTxt').textContent=msg;$('#dlgYes').textContent=yes;$('#dlgNo').textContent=no;d.hidden=false;const done=v=>{d.hidden=true;$('#dlgYes').onclick=$('#dlgNo').onclick=null;res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);$('#dlgYes').focus()});
+
+/* ---------- IndexedDB (this device) ---------- */
+const IDB={p:null,
+  open(){return this.p||=new Promise((res,rej)=>{let r;try{r=indexedDB.open('lockin',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('sessions',{keyPath:'id'});d.createObjectStore('clips')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+  async run(st,mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(st,mode);const q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
+  get(st,k){return this.run(st,'readonly',s=>s.get(k))},
+  all(st){return this.run(st,'readonly',s=>s.getAll())},
+  put(st,v,k){return this.run(st,'readwrite',s=>k===undefined?s.put(v):s.put(v,k))},
+  del(st,k){return this.run(st,'readwrite',s=>s.delete(k))}
+};
+
+/* ---------- Store: Claude sync when available, this device otherwise ---------- */
+const DEF={pomoFocus:25,pomoBreak:5,pomoRounds:4,goalMin:60,camera:true,sound:true,dailyGoal:120,mode:'stopwatch',lapseSec:10,mirror:true,darkAuto:true,actCheck:true};
+const Store={
+  mode:'connecting',sessions:new Map(),settings:{...DEF,...(ls.get('lockin.settings')||{})},
+  col:null,assets:null,downloads:null,subs:[],q:{},
+  on(f){this.subs.push(f)},emit(){for(const f of this.subs)try{f()}catch(e){console.error(e)}},
+  inClaude(){return !!(window.claude&&typeof window.claude.use==='function')},
+  async init(){
+    try{for(const s of await IDB.all('sessions'))this.sessions.set(s.id,s)}catch(e){}
+    if(!this.inClaude()){this.mode='local';this.emit();return}
+    this.emit();
+    window.claude.use('downloads').then(d=>{this.downloads=d}).catch(()=>{});
+    const ok=await Promise.race([this.connect(),sleep(15000).then(()=>false)]);
+    if(!ok){this.mode='local';this.emit();this.connect().then(()=>this.emit())}
+  },
+  connect(){return this._c||=(async()=>{try{
+    const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    if(!db||!user)return false;
+    const uid=await user.id();if(!uid)return false;
+    this.col=db.collection('data/users/'+uid);
+    window.claude.use('assets').then(a=>{this.assets=a;this.emit()}).catch(()=>{});
+    return await new Promise(res=>{let done=false;
+      this.col.onSnapshot(snap=>{
+        const m=new Map();let st=null;
+        for(const d of snap.docs){const v=d.data();if(!v)continue;if(d.id==='settings')st=v;else if(d.id.startsWith('s_')&&v.id)m.set(v.id,v)}
+        for(const [id,s] of this.sessions)if(s._local&&!m.has(id))m.set(id,s);
+        this.sessions=m;
+        if(st&&!this.dirtySettings)this.settings={...DEF,...st};
+        if(!snap.metadata.fromCache&&!done){done=true;this.mode='cloud';res(true);this.flushLocal()}
+        this.emit();
+      },err=>{console.warn('db',err);if(!done){done=true;res(false)}this.mode='local';this.emit()});
+    })}catch(e){console.warn(e);return false}})()},
+  write(id,fn){return this.q[id]=(this.q[id]||Promise.resolve()).then(fn).catch(e=>{console.warn(e);throw e})},
+  async save(s){
+    s.updated=Date.now();this.sessions.set(s.id,s);this.emit();
+    if(this.mode==='cloud'){
+      try{const c={...s};delete c._local;await this.write(s.id,()=>this.col.doc('s_'+s.id).set(c));if(s._local){delete s._local;IDB.del('sessions',s.id).catch(()=>{})}return}
+      catch(e){if(e&&e.code==='quota_exceeded')toast('Your sync storage is full.')}
+    }
+    if(this.inClaude())s._local=true;
+    try{await IDB.put('sessions',s)}catch(e){toast("Couldn't save on this device.")}
+  },
+  async remove(s){
+    this.sessions.delete(s.id);this.emit();
+    if(s.clip)this.dropClip(s.clip);
+    try{await IDB.del('sessions',s.id)}catch(e){}
+    if(this.col&&!s._local){try{await this.write(s.id,()=>this.col.doc('s_'+s.id).delete())}catch(e){toast("Couldn't delete that everywhere yet.")}}
+  },
+  async dropClip(c){
+    if(c.kind==='asset'&&this.assets){try{await this.assets.delete(c.id)}catch(e){}}
+    if(c.kind==='local'){try{await IDB.del('clips',c.id)}catch(e){}}
+  },
+  async putClip(blob){
+    const type=(blob.type||'video/mp4').split(';')[0];
+    if(this.mode==='cloud'&&this.assets){
+      for(let i=0;i<2;i++){try{const r=await this.assets.upload(blob,{type});return {kind:'asset',id:r.id,type}}catch(e){console.warn('upload',e);if(!e||e.code!=='store_unavailable')break;await sleep(1500)}}
+    }
+    const id='c'+rid();
+    await IDB.put('clips',blob,id);
+    return {kind:'local',id,type,dev:DEVICE_ID};
+  },
+  async clipURL(c){
+    if(!c)return null;
+    if(c.kind==='asset')return '/_blob/'+c.id;
+    try{const b=await IDB.get('clips',c.id);return b?URL.createObjectURL(b):null}catch(e){return null}
+  },
+  async clipBlob(c){
+    if(!c)return null;
+    if(c.kind==='asset'){try{const r=await fetch('/_blob/'+c.id);return r.ok?await r.blob():null}catch(e){return null}}
+    try{return await IDB.get('clips',c.id)||null}catch(e){return null}
+  },
+  async flushLocal(){
+    for(const s of [...this.sessions.values()].filter(s=>s._local)){
+      try{
+        if(s.clip&&s.clip.kind==='local'&&this.assets){const b=await IDB.get('clips',s.clip.id);if(b){const c=await this.putClip(b);if(c.kind==='asset'){IDB.del('clips',s.clip.id).catch(()=>{});s.clip=c}}}
+        await this.save(s);
+      }catch(e){console.warn(e)}
+    }
+  },
+  setSettings(p){
+    Object.assign(this.settings,p);ls.set('lockin.settings',this.settings);this.emit();
+    if(this.col){this.dirtySettings=true;clearTimeout(this._st);this._st=setTimeout(()=>{this.write('settings',()=>this.col.doc('settings').set({...this.settings})).finally(()=>{this.dirtySettings=false})},700)}
+  },
+  list(){return [...this.sessions.values()].sort((a,b)=>b.start-a.start)}
+};
+
+/* ---------- saving files ---------- */
+async function saveFile(blob,name){
+  if(Store.inClaude()){
+    const d=Store.downloads||await window.claude.use('downloads');
+    if(!d){toast('Saving files is not available here.');return}
+    try{await d.save({filename:name,data:blob})}catch(e){if(e&&e.code!=='declined')toast(e.code==='host_unavailable'?'Open this in a browser to save files.':"Couldn't save that file.")}
+    return;
+  }
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+}
+
+/* ---------- timing (worker ticks keep running in background tabs) ---------- */
+let tick=()=>{};
+try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'],{type:'text/javascript'})));w.onmessage=()=>tick()}catch(e){setInterval(()=>tick(),250)}
+
+let actx=null;
+function chime(n=2){
+  if(!Store.settings.sound||!actx)return;
+  try{const t0=actx.currentTime;for(let i=0;i<n;i++){const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=i%2?1046.5:784;g.gain.setValueAtTime(0,t0+i*.22);g.gain.linearRampToValueAtTime(.25,t0+i*.22+.02);g.gain.exponentialRampToValueAtTime(.001,t0+i*.22+.6);o.connect(g).connect(actx.destination);o.start(t0+i*.22);o.stop(t0+i*.22+.65)}}catch(e){}
+}
+
+/* ---------- camera ---------- */
+const Cam={stream:null,ok:null,why:'',
+  async start(){
+    if(this.stream&&this.stream.getVideoTracks().some(t=>t.readyState==='live'))return true;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){this.ok=false;this.why='nocam';return false}
+    try{
+      this.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+      const v=$('#cam');v.srcObject=this.stream;await v.play().catch(()=>{});
+      this.ok=true;this.why='';return true;
+    }catch(e){this.ok=false;this.why=(e&&e.name)||'err';return false}
+  },
+  stop(){if(this.stream){for(const t of this.stream.getTracks())t.stop();this.stream=null}const v=$('#cam');v.srcObject=null},
+  live(){const t=this.stream&&this.stream.getVideoTracks()[0];const v=$('#cam');return !!(t&&t.readyState==='live'&&!t.muted&&v.readyState>=2&&v.videoWidth)}
+};
+
+/* ---------- session engine ---------- */
+let S=null; // active session
+let frames=[],capEvery=1000,lastCap=-1e9,capBusy=false,wake=null;
+const capCanvas=document.createElement('canvas');
+const focusMs=()=>S?S.segs.reduce((a,[s,e])=>a+(e-s),0)+(S.cur?Date.now()-S.cur:0):0;
+function persist(){if(S)ls.set('lockin.active',{...S,frames:frames.length})}
+
+async function startSession(){
+  if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+  else if(actx.state==='suspended')actx.resume().catch(()=>{});
+  const st=Store.settings;
+  S={id:rid(),start:Date.now(),mode:st.mode,label:$('#label').value.trim(),camera:!!st.camera,segs:[],cur:Date.now(),paused:false,phase:'focus',round:1,roundBase:0,breakLeft:0,breakEnd:0,
+     goalMs:st.goalMin*MIN,pomo:{focus:st.pomoFocus,brk:st.pomoBreak,rounds:st.pomoRounds},device:DEVICE};
+  frames=[];capEvery=1000;lastCap=-1e9;
+  if(S.camera&&!Cam.live())await Cam.start();
+  S.live=S.camera&&Cam.ok;
+  try{wake=await navigator.wakeLock?.request('screen')}catch(e){wake=null}
+  Dark.last=Date.now();
+  $('#note').textContent=!wake&&DEVICE==='phone'?'If your phone locks itself mid-session, set a longer Screen timeout in your phone\'s Display settings.':'';
+  persist();renderFocus();
+}
+function pauseResume(){
+  if(!S)return;
+  if(S.phase==='break'){ // pause the break countdown
+    if(S.paused){S.breakEnd=Date.now()+S.breakLeft;S.paused=false}else{S.breakLeft=S.breakEnd-Date.now();S.paused=true}
+  }else if(S.paused){S.cur=Date.now();S.paused=false}
+  else{S.segs.push([S.cur,Date.now()]);S.cur=null;S.paused=true}
+  persist();renderFocus();
+}
+function closeSeg(){if(S&&S.cur){S.segs.push([S.cur,Date.now()]);S.cur=null}}
+
+tick=()=>{
+  if(!S){return}
+  const f=focusMs(),now=Date.now();
+  if(S.mode==='goal'&&f>=S.goalMs&&!S.paused){chime(3);endSession(true);return}
+  if(S.mode==='pomo'&&!S.paused){
+    if(S.phase==='focus'&&f-S.roundBase>=S.pomo.focus*MIN){
+      closeSeg();chime(2);
+      if(S.round>=S.pomo.rounds){endSession(true);return}
+      S.phase='break';S.breakEnd=now+S.pomo.brk*MIN;Dark.hide();persist();renderFocus();
+    }else if(S.phase==='break'&&now>=S.breakEnd){
+      chime(1);Dark.hide();S.phase='focus';S.round++;S.roundBase=focusMs();S.cur=now;persist();renderFocus();
+    }
+  }
+  if(S.live&&!S.paused&&S.phase==='focus'&&f-lastCap>=capEvery&&!capBusy&&Cam.live()&&(document.visibilityState==='visible'||DEVICE==='laptop'))capture(f);
+  drawClock();Dark.tick();
+};
+
+function capture(f){
+  const v=$('#cam'),w=v.videoWidth,h=v.videoHeight;if(!w)return;
+  const sc=Math.min(1,640/Math.max(w,h));capCanvas.width=Math.round(w*sc);capCanvas.height=Math.round(h*sc);
+  const c=capCanvas.getContext('2d');c.save();if(Store.settings.mirror){c.translate(capCanvas.width,0);c.scale(-1,1)}c.drawImage(v,0,0,capCanvas.width,capCanvas.height);c.restore();
+  capBusy=true;lastCap=f;
+  capCanvas.toBlob(b=>{capBusy=false;if(!b||!S)return;frames.push({b,ms:f});
+    if(frames.length>=600){frames=frames.filter((_,i)=>i%2===0);capEvery*=2}
+  },'image/jpeg',.72);
+}
+
+async function endSession(auto){
+  if(!S)return;
+  closeSeg();
+  const s=S,fr=frames;S=null;frames=[];ls.del('lockin.active');Dark.hide();$('#note').textContent='';
+  try{wake&&wake.release()}catch(e){}wake=null;
+  const total=s.segs.reduce((a,[x,y])=>a+(y-x),0);
+  renderFocus();
+  if(total<10000){Cam.stop();previewCam();toast('That was under 10 seconds, so it wasn\'t saved.');return}
+  const rec={id:s.id,start:s.start,end:Date.now(),focusMs:total,mode:s.mode,label:s.label,segs:s.segs.map(([a,b])=>[a,b]),device:s.device,camera:s.camera,
+    goalMin:s.mode==='goal'?Math.round(s.goalMs/MIN):null,pomo:s.mode==='pomo'?{...s.pomo,done:s.round}:null,completed:!!auto,thumb:null,clip:null};
+  await Store.save(rec);
+  openSheet(rec,{fresh:true,frames:fr});
+  previewCam();
+}
+
+/* ---------- timelapse rendering ---------- */
+function pickMime(){
+  if(typeof MediaRecorder==='undefined')return null;
+  for(const m of ['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;
+  return '';
+}
+async function makeThumb(blob){
+  try{const bm=await createImageBitmap(blob);const c=document.createElement('canvas');const sc=200/Math.max(bm.width,bm.height);c.width=Math.round(bm.width*sc);c.height=Math.round(bm.height*sc);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close&&bm.close();return c.toDataURL('image/jpeg',.7)}catch(e){return null}
+}
+async function renderLapse(fr,totalMs,startTs,onProg){
+  const mime=pickMime();if(mime===null)throw new Error('norec');
+  const N=Math.max(2,Math.round((Store.settings.lapseSec||10)*30));
+  const first=await createImageBitmap(fr[0].b);
+  const sc=Math.min(1,720/Math.max(first.width,first.height));
+  const W=Math.round(first.width*sc/2)*2,H=Math.round(first.height*sc/2)*2;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  try{await document.fonts.ready}catch(e){}
+  let cacheI=-1,cacheB=first;
+  const draw=async i=>{
+    const fi=Math.min(fr.length-1,Math.floor(i*fr.length/N));
+    if(fi!==cacheI){if(cacheB&&cacheB!==first&&cacheB.close)cacheB.close();cacheB=fi===0?first:await createImageBitmap(fr[fi].b);cacheI=fi}
+    x.drawImage(cacheB,0,0,W,H);
+    const ms=fr.length>1?fr[0].ms+(fr[fr.length-1].ms-fr[0].ms)*(i/(N-1)):totalMs*i/(N-1);
+    const g=x.createLinearGradient(0,H*.62,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.65)');x.fillStyle=g;x.fillRect(0,H*.62,W,H*.38);
+    const fs=Math.round(H*.13);x.font=`600 ${fs}px "Space Grotesk",system-ui,sans-serif`;x.fillStyle='#fff';x.textBaseline='alphabetic';x.textAlign='left';
+    x.fillText(fmtClock(Math.min(ms,totalMs)),Math.round(W*.05),Math.round(H*.93));
+    const r=Math.round(H*.035);x.fillStyle='#ff6a13';x.beginPath();x.arc(W-W*.05-r,H*.93-fs*.33,r,0,7);x.fill();
+    x.font=`600 ${Math.round(H*.045)}px "Space Grotesk",system-ui,sans-serif`;x.textAlign='right';x.fillStyle='rgba(255,255,255,.9)';
+    x.fillText('Lockin',W-W*.05-r*2.6,H*.93-fs*.33+H*.016);
+  };
+  await draw(0);
+  const stream=c.captureStream(30);
+  const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:3e6}:{videoBitsPerSecond:3e6});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  rec.start(500);
+  const t0=performance.now();
+  for(let i=0;i<N;i++){
+    await draw(i);
+    onProg&&onProg(i/N);
+    const due=t0+(i+1)*1000/30,wait=due-performance.now();
+    if(wait>0)await sleep(wait);
+  }
+  await sleep(120);rec.stop();await stopped;
+  for(const t of stream.getTracks())t.stop();
+  const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+  return new Blob(chunks,{type});
+}
+
+/* frames from an existing video file (e.g. the phone camera's Time-lapse mode) */
+async function framesFromFile(file,totalMs,onProg,maxN=300){
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  const u=URL.createObjectURL(file);v.src=u;
+  try{
+    await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('decode'));setTimeout(()=>rej(new Error('timeout')),20000)});
+    await v.play().catch(()=>{});v.pause();
+    const d=v.duration;if(!isFinite(d)||d<=0||!v.videoWidth)throw new Error('decode');
+    const n=Math.max(2,Math.min(maxN,Math.round(d*15)));
+    const sc=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight));
+    const c=document.createElement('canvas');c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);const x=c.getContext('2d');
+    const out=[];
+    for(let i=0;i<n;i++){
+      const t=Math.min(d-0.05,(i+.5)*d/n);
+      await new Promise(res=>{const done=()=>{v.removeEventListener('seeked',done);res()};v.addEventListener('seeked',done);v.currentTime=t;setTimeout(done,3000)});
+      x.drawImage(v,0,0,c.width,c.height);
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.75));if(b)out.push({b,ms:totalMs*i/(n-1)});
+      onProg&&onProg(i/n);
+    }
+    return out;
+  }finally{URL.revokeObjectURL(u)}
+}
+
+/* ---------- sticker ---------- */
+async function makeSticker(s){
+  const W=900,H=900,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  try{await document.fonts.ready}catch(e){}
+  const R=70,m=40;x.beginPath();x.roundRect?x.roundRect(m,m,W-2*m,H-2*m,R):x.rect(m,m,W-2*m,H-2*m);x.fillStyle='#0b0b0b';x.fill();x.lineWidth=10;x.strokeStyle='#ff6a13';x.stroke();
+  let y=s.thumb?150:235;
+  if(s.thumb){try{const img=new Image();img.src=s.thumb;await img.decode();const r=120,cx=W/2,cy=y+r-20;x.save();x.beginPath();x.arc(cx,cy,r,0,7);x.clip();const sc=Math.max(2*r/img.width,2*r/img.height);x.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);x.restore();x.lineWidth=8;x.strokeStyle='#ff6a13';x.beginPath();x.arc(cx,cy,r,0,7);x.stroke();y=cy+r+40}catch(e){}}
+  else{x.fillStyle='#ff6a13';x.beginPath();x.arc(W/2,y+60,70,0,7);x.fill();x.fillStyle='#0b0b0b';x.beginPath();x.arc(W/2,y+60,40,0,7);x.fill();x.fillStyle='#ff6a13';x.beginPath();x.arc(W/2,y+60,16,0,7);x.fill();y+=170}
+  x.textAlign='center';x.fillStyle='#ff6a13';x.font='700 190px "Space Grotesk",system-ui,sans-serif';x.textBaseline='top';
+  x.fillText(fmtDur(s.focusMs),W/2,y);y+=200;
+  x.fillStyle='#f4f1ec';x.font='600 54px "Space Grotesk",system-ui,sans-serif';
+  let lab=s.label||'Locked in';while(x.measureText(lab).width>W-180&&lab.length>3)lab=lab.slice(0,-2);if(lab!==(s.label||'Locked in'))lab+='…';
+  x.fillText(lab,W/2,y);y+=74;
+  x.fillStyle='#8f8b85';x.font='500 40px "Space Grotesk",system-ui,sans-serif';
+  x.fillText(new Date(s.start).toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})+' · Lockin',W/2,y);
+  return await new Promise(r=>c.toBlob(r,'image/png'));
+}
+
+/* ---------- sheet (finished session / history detail) ---------- */
+let cur=null,curURL=null,building=false;
+function setClipMsg(html){const o=$('#shOff');o.innerHTML=html;o.hidden=false;$('#shVid').hidden=true}
+async function showClip(s){
+  const v=$('#shVid');if(curURL&&curURL.startsWith('blob:'))URL.revokeObjectURL(curURL);curURL=null;
+  if(!s.clip){setClipMsg(ICON_CAMOFF+'<span>'+(s.camera?'No timelapse for this session.':'Camera was off for this session.')+'</span>');return}
+  const u=await Store.clipURL(s.clip);
+  if(!u){setClipMsg(ICON_CAM+'<span>This video is saved on your other device.</span>');return}
+  curURL=u;v.src=u;v.hidden=false;$('#shOff').hidden=true;v.play().catch(()=>{});
+  v.onerror=()=>setClipMsg(ICON_CAM+"<span>This browser can't play this video.</span>");
+}
+function sheetButtons(){
+  const s=cur;if(!s)return;
+  $('#shSaveVid').disabled=!s.clip||building;
+  $('#shAttach').hidden=!!s.clip||building;
+  $('#shDel').hidden=building;
+  $('#shSticker').disabled=building;
+  $('#shCheck').hidden=building||actBusy||!s.clip||!!s.activity||!Smp;
+  $('#shSend').hidden=building||Store.inClaude();$('#shSend').textContent=s.sent?'Send again':'Send to Lockin';
+}
+function openSheet(s,opt={}){
+  cur=s;$('#scrim').hidden=false;
+  $('#shTitle').textContent=opt.fresh?'Nice, you locked in':fmtDay(s.start);
+  $('#shDur').textContent=fmtDur(s.focusMs);
+  const bits=[`${fmtTime(s.start)} – ${fmtTime(s.end)}`,MODES[s.mode]||'Focus'];
+  if(s.mode==='pomo'&&s.pomo)bits.push(`${s.pomo.done} of ${s.pomo.rounds} rounds`);
+  if(s.mode==='goal'&&s.goalMin)bits.push(`${s.goalMin} min goal${s.completed?' reached':''}`);
+  bits.push(s.device==='phone'?'on phone':s.device==='tablet'?'on tablet':'on laptop');
+  $('#shMeta').textContent=bits.join(' · ');
+  $('#shLabel').value=s.label||'';
+  renderAct(s);
+  if(opt.fresh&&opt.frames&&opt.frames.length>1)buildClip(s,opt.frames);
+  else if(opt.fresh&&s.camera){setClipMsg(ICON_CAM+'<span>Filmed it with your Camera app? Tap <b>Add a clip</b> to turn it into this session\'s timelapse.</span>');sheetButtons()}
+  else{showClip(s);sheetButtons()}
+  setTimeout(()=>$('#shClose').focus(),50);
+}
+async function buildClip(s,fr,label='Making your timelapse'){
+  building=true;sheetButtons();
+  setClipMsg(`<span>${esc(label)}…</span><div class="prog"><i id="pg"></i></div>`);
+  try{
+    if(!s.thumb){s.thumb=await makeThumb(fr[Math.floor(fr.length/2)].b)}
+    const blob=await renderLapse(fr,s.focusMs,s.start,p=>{const g=$('#pg');if(g)g.style.width=Math.round(p*100)+'%'});
+    if(!blob.size)throw new Error('empty');
+    setClipMsg('<span>Saving video…</span>');
+    const clip=await Store.putClip(blob);
+    s.clip=clip;await Store.save(s);
+    if(cur&&cur.id===s.id){building=false;await showClip(s)}
+    if(clip.kind==='local'&&Store.mode==='cloud')toast('Video kept on this device. It will sync when it can.');
+    if(!Store.inClaude()){try{const g=await contactSheet(fr,16);if(g){s.sheet=await blobToDataURL(g.blob);s.sheetN=g.count;await Store.save(s)}}catch(e){}}
+    else if(Store.settings.actCheck!==false&&!s.activity){building=false;sheetButtons();runActivity(s,fr)}
+  }catch(e){console.error(e);if(cur&&cur.id===s.id)setClipMsg(ICON_CAM+"<span>Couldn't make the video in this browser. Your time is still saved.</span>");await Store.save(s)}
+  building=false;sheetButtons();
+}
+$('#shClose').onclick=closeSheet;
+$('#scrim').onclick=e=>{if(e.target.id==='scrim'&&!building)closeSheet()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#scrim').hidden&&!building&&$('#dlg').hidden)closeSheet()});
+function closeSheet(){
+  if(building){toast('Hang on, the video is still being made.');return}
+  const v=$('#shVid');v.pause();v.removeAttribute('src');v.load();
+  if(curURL&&curURL.startsWith('blob:'))URL.revokeObjectURL(curURL);curURL=null;
+  const s=cur;cur=null;$('#scrim').hidden=true;
+  if(s){const l=$('#shLabel').value.trim();if(l!==(s.label||'')){s.label=l;Store.save(s)}}
+}
+$('#shSaveVid').onclick=async()=>{const s=cur;if(!s||!s.clip)return;const b=await Store.clipBlob(s.clip);if(!b){toast("That video isn't on this device.");return}const ext=/mp4/.test(b.type||s.clip.type)?'mp4':'webm';saveFile(b,`lockin-${dayKey(s.start)}-${fmtDur(s.focusMs).replace(/\s/g,'')}.${ext}`)};
+$('#shSticker').onclick=async()=>{const s=cur;if(!s)return;s.label=$('#shLabel').value.trim();const b=await makeSticker(s);if(b)saveFile(b,`lockin-sticker-${dayKey(s.start)}.png`)};
+$('#shDel').onclick=async()=>{const s=cur;if(!s)return;if(!await ask(`Delete this ${fmtDur(s.focusMs)} session${s.clip?' and its video':''}? This can't be undone.`,'Delete'))return;cur=null;$('#scrim').hidden=true;$('#shVid').removeAttribute('src');await Store.remove(s);toast('Session deleted.')};
+$('#shAttach').onclick=()=>$('#clipFile').click();
+$('#clipFile').onchange=async e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';const s=cur;if(!f||!s)return;
+  building=true;sheetButtons();setClipMsg('<span>Reading your clip…</span><div class="prog"><i id="pg"></i></div>');
+  let fr;
+  try{fr=await framesFromFile(f,s.focusMs,p=>{const g=$('#pg');if(g)g.style.width=Math.round(p*100)+'%'})}
+  catch(err){building=false;sheetButtons();setClipMsg(ICON_CAM+"<span>This browser can't read that video. Try adding it from the device that filmed it.</span>");return}
+  building=false;
+  if(!fr||fr.length<2){sheetButtons();setClipMsg(ICON_CAM+"<span>That clip was too short.</span>");return}
+  s.thumb=null;await buildClip(s,fr,'Making your timelapse');
+};
+
+/* ---------- Focus view ---------- */
+function previewCam(){
+  const st=Store.settings,off=$('#stageOff'),v=$('#cam');
+  v.classList.toggle('mir',!!st.mirror);
+  if(S&&S.live){off.hidden=true;return}
+  if(!st.camera){Cam.stop();off.hidden=false;off.innerHTML=ICON_CAMOFF+'<b>Camera off</b><span>Just the timer this time.</span>';return}
+  if(Cam.live()){off.hidden=true;return}
+  if(Cam.ok===false){off.hidden=false;off.innerHTML=ICON_CAM+(Cam.why==='NotAllowedError'||Cam.why==='SecurityError'||Cam.why==='nocam'
+    ?'<b>Live camera is blocked here</b><span>Your time still counts. Film yourself with your phone\'s Camera app (Video, then Time lapse), then tap Add a clip when you finish.</span>'
+    :'<b>No camera found</b><span>Your time still counts, and you can add a clip at the end.</span>');return}
+  off.hidden=false;off.innerHTML=ICON_CAM+'<b>Camera</b><span>Starting the camera…</span>';
+  Cam.start().then(()=>{if(!S||!S.live)previewCam()});
+}
+function drawClock(){
+  const el=$('#clock'),sub=$('#csub');
+  if(!S){
+    const st=Store.settings;
+    el.textContent=st.mode==='goal'?fmtClock(st.goalMin*MIN):st.mode==='pomo'?fmtClock(st.pomoFocus*MIN):'00:00';
+    sub.textContent=st.mode==='goal'?`${st.goalMin} minute goal`:st.mode==='pomo'?`${st.pomoRounds} rounds of ${st.pomoFocus} min, ${st.pomoBreak} min breaks`:'Counts up until you stop';
+    return;
+  }
+  const f=focusMs();
+  if(S.mode==='goal'){el.textContent=fmtClock(S.goalMs-f);sub.textContent=`${fmtDur(f)} of ${Math.round(S.goalMs/MIN)} min`}
+  else if(S.mode==='pomo'){
+    if(S.phase==='break'){el.textContent=fmtClock(S.paused?S.breakLeft:S.breakEnd-Date.now());sub.textContent=`Break · next is round ${S.round+1} of ${S.pomo.rounds}`}
+    else{el.textContent=fmtClock(S.pomo.focus*MIN-(f-S.roundBase));sub.textContent=`Round ${S.round} of ${S.pomo.rounds} · ${fmtDur(f)} total`}
+  }else{el.textContent=fmtClock(f);sub.textContent=S.label?S.label:'Focus'}
+  if(S.paused)sub.textContent='Paused · '+sub.textContent;
+  const rec=$('#rec');
+  if(S.live){rec.style.display='flex';const going=!S.paused&&S.phase==='focus'&&Cam.live();rec.classList.toggle('paused',!going);$('#recTxt').textContent=going?'REC':S.phase==='break'?'Break':!Cam.live()?'Camera paused':'Paused'}
+  else rec.style.display='none';
+}
+function renderFocus(){
+  const st=Store.settings,on=!!S;
+  $('#setup').hidden=on;
+  $('#startBtn').hidden=on;$('#pauseBtn').hidden=!on;$('#endBtn').hidden=!on;$('#darkRow').hidden=!on;
+  if(on)$('#pauseBtn').textContent=S.paused?'Resume':(S.phase==='break'?'Pause break':'Pause');
+  for(const b of $$('#modes button'))b.setAttribute('aria-pressed',b.dataset.mode===st.mode);
+  $('#optGoal').hidden=st.mode!=='goal';$('#optPomo').hidden=st.mode!=='pomo';
+  for(const b of $$('#optGoal [data-goal]'))b.setAttribute('aria-pressed',st.goalMin===+b.dataset.goal);
+  setVal('#gm',st.goalMin);setVal('#pf',st.pomoFocus);setVal('#pb',st.pomoBreak);setVal('#pr',st.pomoRounds);
+  $('#camT').checked=!!st.camera;
+  $('#camSmall').textContent=st.camera?'Films you and makes a timelapse':'Timer only';
+  const ph=$('#phase');
+  if(on&&S.mode==='pomo'){ph.style.display='block';ph.textContent=S.phase==='break'?'Break':'Focus';ph.classList.toggle('brk',S.phase==='break')}else ph.style.display='none';
+  const labels=[];for(const s of Store.list()){if(s.label&&!labels.includes(s.label))labels.push(s.label);if(labels.length>=6)break}
+  $('#recent').innerHTML=labels.map(l=>`<button class="chip" data-lab="${esc(l)}">${esc(l)}</button>`).join('');
+  const t=todayMs(),g=st.dailyGoal*MIN;
+  $('#todayBar').style.width=Math.min(100,g?t/g*100:0)+'%';
+  $('#todayTxt').textContent=`Today ${fmtDur(t)}`;$('#todayGoal').textContent=g?`Goal ${fmtDur(g)}`:'';
+  previewCam();drawClock();
+}
+function setVal(sel,v){const el=$(sel);if(el&&document.activeElement!==el)el.value=v}
+$('#optGoal').innerHTML=[25,45,60,90,120].map(m=>`<button class="chip" data-goal="${m}" aria-pressed="false">${m<60?m+' min':(m/60)+' hr'}</button>`).join('')+
+  `<div class="step"><button data-k="goalMin" data-d="-5" aria-label="Shorter goal">−</button><input id="gm" inputmode="numeric" aria-label="Goal minutes"><button data-k="goalMin" data-d="5" aria-label="Longer goal">+</button></div>`;
+const clampK={pomoFocus:[5,120],pomoBreak:[1,60],pomoRounds:[1,12],goalMin:[5,600],dailyGoal:[0,960],lapseSec:[5,60]};
+const setNum=(k,v)=>{const [a,b]=clampK[k];v=Math.round(+v);if(!isFinite(v))return;Store.setSettings({[k]:Math.max(a,Math.min(b,v))})};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k&&b.dataset.d){setNum(b.dataset.k,(Store.settings[b.dataset.k]||0)+ +b.dataset.d);return}
+  if(b.dataset.goal){Store.setSettings({goalMin:+b.dataset.goal});return}
+  if(b.dataset.mode&&!S){Store.setSettings({mode:b.dataset.mode});return}
+  if(b.dataset.lab){$('#label').value=b.dataset.lab;return}
+});
+document.addEventListener('change',e=>{
+  const id=e.target.id,map={pf:'pomoFocus',pb:'pomoBreak',pr:'pomoRounds',gm:'goalMin',dg:'dailyGoal',ls:'lapseSec'};
+  if(map[id])setNum(map[id],e.target.value);
+  if(id==='camT')Store.setSettings({camera:e.target.checked});
+  if(id==='mirT')Store.setSettings({mirror:e.target.checked});
+  if(id==='sndT')Store.setSettings({sound:e.target.checked});
+  if(id==='darkT')Store.setSettings({darkAuto:e.target.checked});
+  if(id==='actT')Store.setSettings({actCheck:e.target.checked});
+});
+$('#startBtn').onclick=startSession;
+$('#pauseBtn').onclick=pauseResume;
+$('#endBtn').onclick=async()=>{if(!S)return;const f=focusMs();if(f>=5*MIN||await ask(`End this session at ${fmtDur(f)}?`,'End'))endSession(false)};
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&S){if(!wake){try{wake=await navigator.wakeLock?.request('screen')}catch(e){}}if(S.live&&!Cam.live())Cam.start()}});
+window.addEventListener('pagehide',persist);
+
+/* recover a session the page lost (reload or closed tab) */
+function checkRecover(){
+  const a=ls.get('lockin.active');const box=$('#recover');
+  if(!a||S){box.hidden=true;return}
+  const segs=a.segs.slice();const last=a.cur?Math.max(a.cur,a.seen||a.cur):null;if(a.cur)segs.push([a.cur,last]);
+  const total=segs.reduce((x,[s,e])=>x+(e-s),0);
+  box.hidden=false;
+  box.innerHTML=`<div>A session from ${esc(fmtTime(a.start))} didn't finish (${esc(fmtDur(total))} counted). The video from it was lost.</div><div class="acts"><button class="btn s" id="rvNo">Discard</button><button class="btn s p" id="rvYes">Save the time</button></div>`;
+  $('#rvNo').onclick=()=>{ls.del('lockin.active');box.hidden=true};
+  $('#rvYes').onclick=async()=>{ls.del('lockin.active');box.hidden=true;if(total<10000)return;
+    await Store.save({id:a.id,start:a.start,end:last||segs.at(-1)[1],focusMs:total,mode:a.mode,label:a.label,segs,device:a.device,camera:a.camera,goalMin:a.mode==='goal'?Math.round(a.goalMs/MIN):null,pomo:a.mode==='pomo'?{...a.pomo,done:a.round}:null,completed:false,thumb:null,clip:null});toast('Saved.')};
+}
+setInterval(()=>{if(S){S.seen=Date.now();persist()}},15000);
+
+/* ---------- stats ---------- */
+function segsOf(s){return (s.segs&&s.segs.length)?s.segs:[[s.end-s.focusMs,s.end]]}
+function dayTotals(){
+  const m=new Map();
+  for(const s of Store.sessions.values())for(let [a,b] of segsOf(s)){
+    while(a<b){const nd=addDays(dayStart(a),1),e=Math.min(b,nd),k=dayKey(a);m.set(k,(m.get(k)||0)+(e-a));a=e}
+  }
+  return m;
+}
+function todayMs(){const k=dayKey(Date.now());let t=0;for(const s of Store.sessions.values())for(const [a,b] of segsOf(s)){const ds=dayStart(Date.now()),de=addDays(ds,1);t+=Math.max(0,Math.min(b,de)-Math.max(a,ds))}return t+(S?focusMs():0)}
+function streaks(dt){
+  const has=k=>(dt.get(k)||0)>=MIN;
+  let d=dayStart(Date.now());if(!has(dayKey(d)))d=addDays(d,-1);
+  let cur=0;while(has(dayKey(d))){cur++;d=addDays(d,-1)}
+  const keys=[...dt.keys()].filter(has).sort();let best=0,run=0,prev=null;
+  for(const k of keys){const t=new Date(k+'T12:00').getTime();run=(prev!==null&&Math.round((t-prev)/DAY)===1)?run+1:1;best=Math.max(best,run);prev=t}
+  return {cur,best:Math.max(best,cur)};
+}
+let range='7';
+function heatColor(v,max){if(!v||!max)return 'var(--s2)';const r=v/max;return r>.8?'#ff6a13':`rgba(255,106,19,${(.22+r*.7).toFixed(2)})`}
+function renderStats(){
+  const dt=dayTotals(),{cur,best}=streaks(dt);
+  const all=[...Store.sessions.values()];
+  const total=all.reduce((a,s)=>a+s.focusMs,0);
+  const ws=(()=>{const d=new Date(dayStart(Date.now()));const off=(d.getDay()+6)%7;return addDays(d.getTime(),-off)})();
+  let week=0;for(let i=0;i<7;i++)week+=dt.get(dayKey(addDays(ws,i)))||0;
+  $('#statTitle').textContent=cur?`${cur} day streak`:'Stats';
+  $('#cards').innerHTML=[
+    [cur+(cur===1?' day':' days'),'Current streak','a'],[best+(best===1?' day':' days'),'Best streak',''],
+    [fmtDur(dt.get(dayKey(Date.now()))||0),'Today',''],[fmtHrs(week),'This week',''],
+    [fmtHrs(total),'All time',''],[String(all.length),all.length===1?'Session':'Sessions','']
+  ].map(([v,l,c])=>`<div class="card"><b class="${c}">${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  // bars
+  let cols=[];const today=dayStart(Date.now());
+  if(range==='12w'){for(let i=11;i>=0;i--){const s=addDays(ws,-7*i);let v=0;for(let j=0;j<7;j++)v+=dt.get(dayKey(addDays(s,j)))||0;cols.push({v,l:i===0?'Now':new Date(s).toLocaleDateString([],{month:'numeric',day:'numeric'}),on:i===0})}}
+  else{const n=+range;for(let i=n-1;i>=0;i--){const d=addDays(today,-i);const dd=new Date(d);cols.push({v:dt.get(dayKey(d))||0,l:n===7?dd.toLocaleDateString([],{weekday:'short'}):(i%5===0?String(dd.getDate()):''),on:i===0})}}
+  const max=Math.max(...cols.map(c=>c.v),1);
+  $('#bars').innerHTML=cols.map(c=>`<div><i class="${c.on?'on':''}" style="height:${Math.max(2,c.v/max*100)}%">${c.v&&(cols.length<=12||c.v===max)?`<em>${esc(fmtHrs(c.v))}</em>`:''}</i><small>${esc(c.l)}</small></div>`).join('');
+  // calendar heatmap
+  const w=$('#calwrap').clientWidth||320;const weeks=Math.max(10,Math.min(53,Math.floor((w-20)/17)));
+  const startW=addDays(ws,-7*(weeks-1));const cells=[];let cmax=1;
+  for(let i=0;i<weeks*7;i++){const d=addDays(startW,i);const v=d>today?-1:(dt.get(dayKey(d))||0);if(v>cmax)cmax=v;cells.push([d,v])}
+  $('#cal').style.gridTemplateColumns=`repeat(${weeks},minmax(0,1fr))`;
+  $('#cal').innerHTML=cells.map(([d,v])=>v<0?'<i style="visibility:hidden"></i>':`<i title="${esc(new Date(d).toLocaleDateString([],{month:'short',day:'numeric'}))}: ${esc(fmtDur(v))}" style="background:${heatColor(v,cmax)}"></i>`).join('');
+  // hour x weekday
+  const hm=Array.from({length:7},()=>Array(24).fill(0));
+  for(const s of all)for(let [a,b] of segsOf(s)){while(a<b){const d=new Date(a);const nh=new Date(a);nh.setMinutes(60,0,0);const e=Math.min(b,nh.getTime());hm[(d.getDay()+6)%7][d.getHours()]+=e-a;a=e}}
+  const hmax=Math.max(1,...hm.flat());const dn=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  let h='';for(let r=0;r<7;r++)for(let c=0;c<24;c++)h+=`<i title="${dn[r]} ${c}:00 · ${esc(fmtDur(hm[r][c]))}" style="background:${heatColor(hm[r][c],hmax)}"></i>`;
+  $('#hrs').innerHTML=h;
+  $('#hlab').innerHTML=Array.from({length:24},(_,i)=>`<span>${i%6===0?(i===0?'12a':i===12?'12p':i<12?i+'a':(i-12)+'p'):''}</span>`).join('');
+  renderActStats(all);
+  // labels
+  const lm=new Map();for(const s of all){const k=s.label||'No subject';lm.set(k,(lm.get(k)||0)+s.focusMs)}
+  const top=[...lm].sort((a,b)=>b[1]-a[1]).slice(0,8);const lmax=top.length?top[0][1]:1;
+  $('#lbls').innerHTML=top.length?top.map(([k,v])=>`<div><span title="${esc(k)}">${esc(k)}</span><i style="width:${Math.max(3,v/lmax*100)}%"></i><em>${esc(fmtHrs(v))}</em></div>`).join(''):'<p class="small">Add a subject when you start a session to see where your time goes.</p>';
+}
+$('#rangeTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=b.dataset.r;for(const x of $$('#rangeTabs button'))x.setAttribute('aria-pressed',x===b);renderStats()};
+new ResizeObserver(()=>{if(!$('#v-stats').hidden)renderStats()}).observe($('#calwrap'));
+
+/* ---------- history ---------- */
+function renderHistory(){
+  const list=Store.list();
+  if(!list.length){$('#hist').innerHTML=`<div class="empty">${Store.mode==='connecting'?'Loading your sessions…':'No sessions yet. Start one from Focus.'}</div>`;return}
+  const dt=dayTotals();let out='',lastDay='';
+  for(const s of list){
+    const k=dayKey(s.start);
+    if(k!==lastDay){if(lastDay)out+='</div>';out+=`<div class="day"><h4><span>${esc(fmtDay(s.start))}</span><span>${esc(fmtDur(dt.get(k)||0))}</span></h4>`;lastDay=k}
+    const th=s.thumb&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.thumb)?`<img class="th" alt="" src="${s.thumb}">`:`<span class="th">${s.camera?ICON_CAM:ICON_CAMOFF}</span>`;
+    out+=`<button class="item" data-sid="${esc(s.id)}">${th}<span class="m"><b>${esc(s.label||'Focus session')}</b><small>${esc(fmtTime(s.start))} · ${esc(MODES[s.mode]||'Focus')}${s.clip?' · video':''}${s._local?' · not synced yet':''}</small></span><span class="d">${esc(fmtDur(s.focusMs))}</span></button>`;
+  }
+  $('#hist').innerHTML=out+'</div>';
+}
+$('#hist').onclick=e=>{const b=e.target.closest('[data-sid]');if(!b)return;const s=Store.sessions.get(b.dataset.sid);if(s)openSheet(s)};
+
+/* ---------- settings ---------- */
+async function renderPrefs(){
+  const st=Store.settings;setVal('#dg',st.dailyGoal);setVal('#ls',st.lapseSec);$('#mirT').checked=!!st.mirror;$('#sndT').checked=!!st.sound;$('#darkT').checked=st.darkAuto!==false;$('#actT').checked=st.actCheck!==false;
+  $('#sendAllRow').hidden=Store.inClaude();if(!Store.inClaude()){const n=[...Store.sessions.values()].filter(x=>!x.sent).length;$('#sendAllBtn').disabled=!n;$('#sendAllBtn').textContent=n?`Send ${n}`:'All sent'}
+  $('#syncInfo').textContent=Store.mode==='cloud'?'On. Sessions, stats and settings sync through your Claude account to every device you open this on.':Store.mode==='connecting'?'Connecting…':Store.inClaude()?'Not connected right now, so new sessions are kept on this device and will sync when it reconnects.':'This is the camera copy, so sessions stay on this device. Send them to your synced Lockin to add them to your stats.';
+  if(Store.assets){try{const {usage:u}=await Store.assets.list();$('#storeInfo').textContent=`${u.files} video${u.files===1?'':'s'}, ${(u.bytes/1048576).toFixed(1)} MB of ${(u.maxBytes/1048576/1024).toFixed(u.maxBytes>=1073741824?1:2)} GB used.`}catch(e){}}
+  else $('#storeInfo').textContent=Store.mode==='cloud'?'Videos sync when the storage connects.':'Videos are kept on this device.';
+  if(Store.inClaude()&&DEVICE==='laptop'){try{const dk=await window.claude.use('desktop');const st=dk&&dk.install?await dk.install.state():null;
+    const b=$('#instBtn');$('#instRow').hidden=!(st==='available'||st==='installed');
+    b.textContent=st==='installed'?'Open':'Install';b.onclick=async()=>{try{st==='installed'?await dk.install.open?.():await dk.install.request()}catch(e){toast("Couldn't install it from here.")}}}catch(e){}}
+}
+
+/* ---------- dark screen ---------- */
+const Dark={on:false,last:Date.now(),moved:0,tipT:null,
+  show(){
+    if(!S||this.on)return;this.on=true;const d=$('#dark');d.hidden=false;
+    const tip=$('#darkTip');tip.style.opacity=1;clearTimeout(this.tipT);this.tipT=setTimeout(()=>tip.style.opacity=0,3000);
+    this.move();this.tick();
+    if(!wake){navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})}
+  },
+  hide(){if(this.on){this.on=false;$('#dark').hidden=true}this.last=Date.now()},
+  move(){const c=$('#darkClock');c.style.left=(25+Math.random()*50)+'%';c.style.top=(20+Math.random()*55)+'%';this.moved=Date.now()},
+  tick(){
+    if(this.on){if(!S){this.hide();return}$('#darkClock').textContent=$('#clock').textContent+(S.paused?' paused':'');if(Date.now()-this.moved>60000)this.move();return}
+    if(S&&Store.settings.darkAuto!==false&&Date.now()-this.last>15000&&!$('#v-focus').hidden&&$('#scrim').hidden&&$('#dlg').hidden&&document.visibilityState==='visible')this.show();
+  }
+};
+for(const ev of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(ev,e=>{
+  if(Dark.on){e.preventDefault();e.stopPropagation();Dark.woke=Date.now();setTimeout(()=>Dark.hide(),250);return}
+  if(Date.now()-(Dark.woke||0)<900&&ev!=='keydown'){e.preventDefault();e.stopPropagation();return}
+  Dark.last=Date.now();
+},{capture:true,passive:false});
+document.addEventListener('click',e=>{if(Dark.on||Date.now()-(Dark.woke||0)<900){e.preventDefault();e.stopPropagation()}},true);
+$('#darkBtn').onclick=()=>Dark.show();
+
+/* ---------- activity check ---------- */
+const ACT=[['study','Studying','#ff6a13'],['phone','On phone','#ff5a5a'],['eat','Eating','#ffc069'],['goof','Goofing off','#9b8cff'],['away','Away','#5c5c5c']];
+const ACTK=Object.fromEntries(ACT.map(a=>[a[0],a]));
+let Smp=null,actBusy=false;
+async function getSample(){
+  if(Smp)return Smp;if(!Store.inClaude())return null;
+  try{const fn=await window.claude.use('sample');if(!fn)return null;const lim=await fn.limits().catch(()=>null);if(!lim||!lim.images||!lim.images.maxCount)return null;Smp=fn;return Smp}catch(e){return null}
+}
+async function contactSheet(fr,n=16){
+  const pick=[];const k=Math.min(n,fr.length);for(let i=0;i<k;i++)pick.push(fr[Math.round(i*(fr.length-1)/Math.max(1,k-1))]);
+  const bms=[];for(const f of pick){try{bms.push(await createImageBitmap(f.b))}catch(e){}}
+  if(!bms.length)return null;
+  const cols=Math.ceil(Math.sqrt(bms.length)),rows=Math.ceil(bms.length/cols);
+  const tw=320,th=Math.round(tw*bms[0].height/bms[0].width);
+  const c=document.createElement('canvas');c.width=cols*tw;c.height=rows*th;const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);
+  bms.forEach((b,i)=>{const cx=(i%cols)*tw,cy=Math.floor(i/cols)*th;x.drawImage(b,cx,cy,tw,th);
+    x.fillStyle='#000';x.fillRect(cx,cy,34,26);x.fillStyle='#fff';x.font='bold 18px sans-serif';x.textBaseline='middle';x.fillText(String(i+1),cx+6,cy+13);
+    x.strokeStyle='#000';x.lineWidth=2;x.strokeRect(cx,cy,tw,th);b.close&&b.close()});
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));
+  return blob?{blob,count:bms.length}:null;
+}
+function actPrompt(n){
+  return `This picture is a grid of ${n} numbered webcam snapshots (1 to ${n}, left to right, top to bottom). They were taken in order across one study session by the person's own focus timer app, with the camera pointed at them at their desk.
+For each numbered snapshot, say what the person is doing, using exactly one of these words:
+study: reading, writing, typing, or looking at notes, a book, a tablet or a computer screen
+phone: holding, scrolling or looking at a phone
+eat: eating or drinking anything
+goof: anything else, like talking to someone, playing, messing around, stretching, staring away or sleeping
+away: no person in the snapshot
+If a snapshot is too dark or blurry to tell but a person is there, use study.
+Reply with only a JSON array of ${n} of those words in snapshot order, for example ["study","study","phone"].`;
+}
+async function runActivity(s,fr,ready){
+  if(actBusy)return false;const fn=await getSample();if(!fn){sheetButtons();return false}
+  actBusy=true;sheetButtons();if(cur&&cur.id===s.id)$('#shAct').innerHTML='<p class="actnote">Checking what you were doing…</p>';
+  try{
+    if(!ready&&(!fr||fr.length<2)){const b=await Store.clipBlob(s.clip);if(!b)throw {code:'noclip'};fr=await framesFromFile(b,s.focusMs,null,32)}
+    const sheet=ready||await contactSheet(fr,16);if(!sheet)throw {code:'noframes'};
+    const out=await fn.json(actPrompt(sheet.count),{images:[sheet.blob],modelTier:'default'});
+    const seq=Array.isArray(out)?out.map(v=>String(v).toLowerCase().trim()).map(v=>ACTK[v]?v:'goof').slice(0,sheet.count):[];
+    if(seq.length<Math.min(4,sheet.count))throw {code:'invalid_json'};
+    const live=Store.sessions.get(s.id)||s;live.activity={seq,at:Date.now()};s.activity=live.activity;await Store.save(live);
+  }catch(e){
+    const c=e&&e.code;
+    if(c==='not_granted'||c==='sampling_disabled'||c==='not_declared'||c==='capability_disabled'||c==='capability_removed'||c==='images_unavailable'){Smp=null;toast('Activity check needs Claude to be allowed for this page.')}
+    else if(c==='rate_limited')toast('Claude is busy right now. Try Check activity again later.');
+    else if(c==='noclip')toast("This session's video isn't on this device.");
+    else toast("Couldn't check activity this time. Your session is saved.");
+  }
+  actBusy=false;if(cur&&cur.id===s.id)renderAct(Store.sessions.get(s.id)||s);sheetButtons();
+  return !!s.activity;
+}
+function actShares(seq){const c={};for(const k of seq)c[k]=(c[k]||0)+1;return ACT.filter(a=>c[a[0]]).map(([k,l,col])=>[k,l,col,c[k]/seq.length])}
+function renderAct(s){
+  const el=$('#shAct');if(!el)return;
+  if(actBusy&&!s.activity){el.innerHTML='<p class="actnote">Checking what you were doing…</p>';return}
+  const seq=s.activity&&Array.isArray(s.activity.seq)?s.activity.seq.filter(k=>ACTK[k]):[];
+  if(!seq.length){el.innerHTML='';return}
+  el.innerHTML=`<div class="act" title="In order, start to finish">${seq.map(k=>`<i style="background:${ACTK[k][2]}" title="${esc(ACTK[k][1])}"></i>`).join('')}</div><div class="actk">${actShares(seq).map(([k,l,col,f])=>`<span><b style="background:${col}"></b>${esc(l)} ${Math.round(f*100)}% · ${esc(fmtDur(s.focusMs*f))}</span>`).join('')}</div>`;
+}
+$('#shCheck').onclick=()=>{const s=cur;if(s&&s.clip)runActivity(s,null)};
+function renderActStats(all){
+  const tot={};let n=0;
+  for(const s of all){const seq=s.activity&&Array.isArray(s.activity.seq)?s.activity.seq.filter(k=>ACTK[k]):[];if(!seq.length)continue;n++;for(const [k,,,f] of actShares(seq))tot[k]=(tot[k]||0)+s.focusMs*f}
+  const el=$('#actStats');
+  if(!n){el.innerHTML='<p class="small">Film a session and Claude will tell how much of it was studying, phone, eating, goofing off or away.</p>';return}
+  const sum=Object.values(tot).reduce((a,b)=>a+b,0)||1;
+  el.innerHTML=`<div class="act">${ACT.filter(a=>tot[a[0]]).map(([k,l,col])=>`<i style="background:${col};flex:${(tot[k]/sum).toFixed(4)}" title="${esc(l)}"></i>`).join('')}</div><div class="actk">${ACT.filter(a=>tot[a[0]]).map(([k,l,col])=>`<span><b style="background:${col}"></b>${esc(l)} ${Math.round(tot[k]/sum*100)}% · ${esc(tot[k]<HOUR?fmtDur(tot[k]):fmtHrs(tot[k]))}</span>`).join('')}</div><p class="small">From ${n} filmed session${n===1?'':'s'}.</p>`;
+}
+setTimeout(()=>{getSample().then(()=>{if(cur)sheetButtons()})},1500);
+/* desktop app icon (only inside the installed Lockin window) */
+setTimeout(async()=>{try{if(!Store.inClaude())return;const dk=await window.claude.use('desktop');if(!dk||!dk.app||!dk.app.dock)return;
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#ff6a13';x.beginPath();x.roundRect?x.roundRect(0,0,256,256,64):x.rect(0,0,256,256);x.fill();
+  x.strokeStyle='#000';x.lineWidth=24;x.beginPath();x.arc(128,128,68,0,Math.PI*2);x.stroke();
+  x.fillStyle='#000';x.beginPath();x.arc(128,128,27,0,Math.PI*2);x.fill();
+  await dk.app.dock.setIcon(c.toDataURL('image/png'));
+  dk.window&&dk.window.setOptions({backgroundColor:'#000000',width:480,height:860,minWidth:380,minHeight:600}).catch(()=>{});
+}catch(e){}},800);
+
+/* ---------- camera copy <-> synced Lockin ---------- */
+const blobToDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+function dataURLToBlob(u,want,max){
+  const m=/^data:([a-z0-9]+\/[a-z0-9.+-]+)(?:;[a-z0-9=.+-]+)*;base64,([A-Za-z0-9+/=]+)$/i.exec(u||'');if(!m)return null;
+  const type=m[1].toLowerCase();if(!want.includes(type))return null;
+  if(m[2].length*0.75>max)return null;
+  const bin=atob(m[2]);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+  return new Blob([a],{type});
+}
+const SESSION_KEYS=['id','start','end','focusMs','mode','label','segs','device','camera','goalMin','pomo','completed','thumb'];
+async function exportSessions(list){
+  const items=[];
+  for(const s of list){
+    const it={session:Object.fromEntries(SESSION_KEYS.map(k=>[k,s[k]??null]))};
+    if(s.clip){const b=await Store.clipBlob(s.clip);if(b)it.clip=await blobToDataURL(b)}
+    if(!s.sheet&&s.clip){try{const b=await Store.clipBlob(s.clip);if(b){const fr=await framesFromFile(b,s.focusMs,null,32);const g=await contactSheet(fr,16);if(g){s.sheet=await blobToDataURL(g.blob);s.sheetN=g.count}}}catch(e){}}
+    if(s.sheet){it.sheet=s.sheet;it.sheetN=s.sheetN||16}
+    items.push(it);
+  }
+  const blob=new Blob([JSON.stringify({app:'lockin',v:1,made:Date.now(),items})],{type:'application/json'});
+  const d=new Date();await saveFile(blob,`lockin-sessions-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}.json`);
+  for(const s of list){s.sent=Date.now();await Store.save(s)}
+  toast(list.length===1?'Saved. Now import it in your synced Lockin.':`Saved ${list.length} sessions. Now import them in your synced Lockin.`);
+}
+$('#shSend').onclick=async()=>{const s=cur;if(!s)return;$('#shSend').disabled=true;try{await exportSessions([s])}catch(e){toast("Couldn't make the file.")}$('#shSend').disabled=false;sheetButtons()};
+$('#sendAllBtn').onclick=async()=>{const list=[...Store.sessions.values()].filter(x=>!x.sent);if(!list.length)return;$('#sendAllBtn').disabled=true;try{await exportSessions(list)}catch(e){toast("Couldn't make the file.")}renderPrefs()};
+
+const num=(v,a,b)=>typeof v==='number'&&isFinite(v)&&v>=a&&v<=b;
+function cleanSession(x){
+  if(!x||typeof x!=='object')return null;
+  const now=Date.now(),yr=365*DAY;
+  if(typeof x.id!=='string'||!/^[a-z0-9]{6,40}$/i.test(x.id))return null;
+  if(!num(x.start,now-5*yr,now+DAY)||!num(x.end,x.start,now+DAY)||!num(x.focusMs,10000,x.end-x.start+1000))return null;
+  const segs=Array.isArray(x.segs)?x.segs.filter(g=>Array.isArray(g)&&num(g[0],x.start-1000,x.end+1000)&&num(g[1],g[0],x.end+1000)).slice(0,500).map(g=>[g[0],g[1]]):[];
+  const pomo=x.pomo&&typeof x.pomo==='object'&&['focus','brk','rounds','done'].every(k=>num(x.pomo[k],0,600))?{focus:x.pomo.focus,brk:x.pomo.brk,rounds:x.pomo.rounds,done:x.pomo.done}:null;
+  return {id:x.id,start:x.start,end:x.end,focusMs:x.focusMs,mode:MODES[x.mode]?x.mode:'stopwatch',label:typeof x.label==='string'?x.label.slice(0,60):'',
+    segs:segs.length?segs:[[x.end-x.focusMs,x.end]],device:['phone','laptop','tablet'].includes(x.device)?x.device:'phone',camera:x.camera===true,
+    goalMin:num(x.goalMin,1,600)?x.goalMin:null,pomo,completed:x.completed===true,
+    thumb:typeof x.thumb==='string'&&x.thumb.length<200000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.thumb)?x.thumb:null,clip:null,imported:true};
+}
+async function importFile(f){
+  if(f.size>400*1048576){toast('That file is too big.');return}
+  let data;try{data=JSON.parse(await f.text())}catch(e){toast("That isn't a Lockin file.");return}
+  if(!data||data.app!=='lockin'||!Array.isArray(data.items)){toast("That isn't a Lockin file.");return}
+  let added=0,dup=0,bad=0;const checks=[];
+  toast('Importing…');
+  for(const it of data.items.slice(0,500)){
+    const s=cleanSession(it&&it.session);if(!s){bad++;continue}
+    if(Store.sessions.has(s.id)){dup++;continue}
+    const clip=dataURLToBlob(it.clip,['video/mp4','video/webm'],32*1048576);
+    if(clip){try{s.clip=await Store.putClip(clip)}catch(e){}}
+    await Store.save(s);added++;
+    const g=dataURLToBlob(it.sheet,['image/jpeg'],3*1048576);
+    if(g&&num(it.sheetN,1,16))checks.push([s,{blob:g,count:Math.round(it.sheetN)}]);
+  }
+  toast(added?`Added ${added} session${added===1?'':'s'}${dup?`, ${dup} already here`:''}.`:dup?'Those sessions are already here.':"Nothing in that file could be added.");
+  if(Store.settings.actCheck!==false&&checks.length&&await getSample()){for(const [s,g] of checks.slice(0,10)){const ok=await runActivity(s,null,g);if(!ok&&!Smp)break}}
+}
+$('#impBtn').onclick=()=>$('#impFile').click();
+$('#impFile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)importFile(f)};
+
+/* ---------- routing + render ---------- */
+const VIEWS=['focus','history','stats','prefs'];
+function route(){
+  const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'focus';
+  for(const x of VIEWS)$('#v-'+x).hidden=x!==v;
+  for(const a of $$('nav.tb a'))a.toggleAttribute('aria-current',a.dataset.v===v),a.dataset.v===v&&a.setAttribute('aria-current','page');
+  render();
+}
+window.addEventListener('hashchange',route);
+function render(){
+  const p=$('#pill');p.className='pill '+(Store.mode==='cloud'?'ok':Store.mode==='local'&&Store.inClaude()?'warn':'');
+  p.lastElementChild.textContent=Store.mode==='cloud'?'Synced':Store.mode==='connecting'?'Connecting':Store.inClaude()?'Offline':'This device';
+  if(!$('#v-focus').hidden){if(!S)renderFocus();else drawClock();checkRecover();const t=todayMs(),g=Store.settings.dailyGoal*MIN;$('#todayBar').style.width=Math.min(100,g?t/g*100:0)+'%';$('#todayTxt').textContent=`Today ${fmtDur(t)}`}
+  $('#impRow').hidden=!Store.inClaude();
+  if(!$('#v-history').hidden)renderHistory();
+  if(!$('#v-stats').hidden)renderStats();
+  if(!$('#v-prefs').hidden)renderPrefs();
+}
+let rq=0;Store.on(()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(render)});
+setInterval(()=>{if(S&&!$('#v-focus').hidden){const t=todayMs(),g=Store.settings.dailyGoal*MIN;$('#todayBar').style.width=Math.min(100,g?t/g*100:0)+'%';$('#todayTxt').textContent=`Today ${fmtDur(t)}`}},5000);
+route();
+Store.init();
+window.__lockin={importFile,exportSessions,cleanSession,Store,get S(){return S},get frames(){return frames},renderLapse,framesFromFile,makeSticker,endSession};
+}
+</script>
+</body>
+</html>
