@@ -141,6 +141,17 @@ nav.tb a[aria-current=page]{color:var(--acc)}
 .dlg>div{background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:20px;max-width:380px;width:100%}
 .dlg p{margin:0 0 16px}
 .dlg .acts{margin-top:0}
+#ghDlg h3{margin:0 0 8px;font-size:20px}
+#ghDlg .ghs{color:var(--mut);font-size:14px;margin:0 0 14px}
+.fld{display:block;margin:0 0 12px;font-size:14px;color:var(--mut)}
+.fld input{display:block;width:100%;box-sizing:border-box;margin-top:6px;height:46px;border-radius:12px;background:var(--s2);border:1px solid var(--line);color:var(--ink);padding:0 12px;font:inherit;font-size:16px}
+.gherr{color:var(--bad);font-size:14px}
+#ghDlg details{margin:0 0 16px;font-size:14px;color:var(--mut)}
+#ghDlg summary{color:var(--acc2);cursor:pointer;padding:4px 0}
+#ghDlg ol{padding-left:20px;margin:8px 0 0}
+#ghDlg li{margin:0 0 6px}
+.linkb{display:block;margin:14px auto 0;color:var(--mut);text-decoration:underline;background:none;font-size:14px}
+.chips2{display:flex;gap:8px;flex-shrink:0}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%);background:var(--ink);color:#000;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;z-index:30;max-width:90vw;text-align:center}
 .toast[hidden]{display:none}
 .banner{background:var(--s1);border:1px solid var(--acc);border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px}
@@ -243,6 +254,7 @@ nav.tb a[aria-current=page]{color:var(--acc)}
       <div class="row"><label for="darkT">Dark screen<small>During a session the screen goes black after 15 seconds untouched, to save battery. The timer and camera keep going. Tap to wake.</small></label><span class="sw"><input type="checkbox" id="darkT"><i></i></span></div>
       <div class="row"><label for="actT">Activity check<small>After each filmed session, Claude looks at 16 frames and tells studying, phone, eating, goofing off and away apart.</small></label><span class="sw"><input type="checkbox" id="actT"><i></i></span></div>
       <div class="row"><label>Sync<small id="syncInfo">Checking…</small></label></div>
+      <div class="row" id="ghRow" hidden><label>GitHub sync<small id="ghInfo"></small></label><span class="chips2"><button class="chip" id="ghEdit" hidden>Key</button><button class="chip" id="ghBtn">Set up</button></span></div>
       <div class="row" id="sendAllRow" hidden><label>Send to Lockin<small id="sendAllInfo">Saves your unsent sessions into one small file. Open your synced Lockin, go to History and tap Import from camera copy.</small></label><button class="chip" id="sendAllBtn">Send</button></div>
       <div class="row"><label>Video storage<small id="storeInfo">Videos sync with your sessions.</small></label></div>
       <div class="row" id="instRow" hidden><label>Computer app<small>Open Lockin in its own window with its own icon.</small></label><button class="chip" id="instBtn">Install</button></div>
@@ -277,6 +289,22 @@ nav.tb a[aria-current=page]{color:var(--acc)}
   <div class="acts"><button class="btn p" id="shClose">Done</button></div>
 </div></div>
 
+<div class="dlg" id="ghDlg" hidden><div role="dialog" aria-modal="true" aria-labelledby="ghH">
+  <h3 id="ghH">Sync with GitHub</h3>
+  <p class="ghs">Lockin saves each session and its video in your private repo. Your key stays on this device.</p>
+  <label class="fld">Repo<input id="ghRepo" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label class="fld">Key<input id="ghKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>
+  <p class="gherr" id="ghErr" hidden></p>
+  <details><summary>How to make the key</summary><ol>
+    <li>On github.com, open your picture, then Settings, Developer settings, Personal access tokens, Fine-grained tokens.</li>
+    <li>Tap Generate new token. Name it Lockin and pick when it expires.</li>
+    <li>Under Repository access, pick Only select repositories, then lockin-data.</li>
+    <li>Under Permissions, give Contents Read and write access.</li>
+    <li>Tap Generate token, copy it, and paste it here. Make a separate key the same way on each device.</li>
+  </ol></details>
+  <div class="acts"><button class="btn s" id="ghCancel">Cancel</button><button class="btn s p" id="ghGo">Connect</button></div>
+  <button class="linkb" id="ghOff" hidden>Turn off sync on this device</button>
+</div></div>
 <div class="dlg" id="dlg" hidden><div role="alertdialog" aria-modal="true"><p id="dlgTxt"></p><div class="acts"><button class="btn s" id="dlgNo">Cancel</button><button class="btn s p" id="dlgYes">OK</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="dark" id="dark" hidden aria-label="Screen is dark. Tap to wake."><div class="dc" id="darkClock"></div><div class="dt" id="darkTip">Still recording. Tap anywhere to wake.</div></div>
@@ -330,7 +358,7 @@ const Store={
   inClaude(){return !!(window.claude&&typeof window.claude.use==='function')},
   async init(){
     try{for(const s of await IDB.all('sessions'))this.sessions.set(s.id,s)}catch(e){}
-    if(!this.inClaude()){this.mode='local';this.emit();return}
+    if(!this.inClaude()){this.mode='local';this.emit();GH.boot();return}
     this.emit();
     window.claude.use('downloads').then(d=>{this.downloads=d}).catch(()=>{});
     const ok=await Promise.race([this.connect(),sleep(15000).then(()=>false)]);
@@ -355,21 +383,24 @@ const Store={
     })}catch(e){console.warn(e);return false}})()},
   write(id,fn){return this.q[id]=(this.q[id]||Promise.resolve()).then(fn).catch(e=>{console.warn(e);throw e})},
   async save(s){
-    s.updated=Date.now();this.sessions.set(s.id,s);this.emit();
+    s.updated=Date.now();if(GH.on())s._dirty=1;this.sessions.set(s.id,s);this.emit();
     if(this.mode==='cloud'){
       try{const c={...s};delete c._local;await this.write(s.id,()=>this.col.doc('s_'+s.id).set(c));if(s._local){delete s._local;IDB.del('sessions',s.id).catch(()=>{})}return}
       catch(e){if(e&&e.code==='quota_exceeded')toast('Your sync storage is full.')}
     }
     if(this.inClaude())s._local=true;
     try{await IDB.put('sessions',s)}catch(e){toast("Couldn't save on this device.")}
+    if(s._dirty&&GH.on())GH.push(s.id);
   },
   async remove(s){
     this.sessions.delete(s.id);this.emit();
-    if(s.clip)this.dropClip(s.clip);
+    if(GH.on())GH.del(s);
+    else if(s.clip)this.dropClip(s.clip);
     try{await IDB.del('sessions',s.id)}catch(e){}
     if(this.col&&!s._local){try{await this.write(s.id,()=>this.col.doc('s_'+s.id).delete())}catch(e){toast("Couldn't delete that everywhere yet.")}}
   },
   async dropClip(c){
+    if(c.kind==='gh'){if(c.local)IDB.del('clips',c.local).catch(()=>{});IDB.del('clips',GH.key(c)).catch(()=>{});return}
     if(c.kind==='asset'&&this.assets){try{await this.assets.delete(c.id)}catch(e){}}
     if(c.kind==='local'){try{await IDB.del('clips',c.id)}catch(e){}}
   },
@@ -385,11 +416,13 @@ const Store={
   async clipURL(c){
     if(!c)return null;
     if(c.kind==='asset')return '/_blob/'+c.id;
+    if(c.kind==='gh'){const b=await GH.clipBlob(c);return b?URL.createObjectURL(b):null}
     try{const b=await IDB.get('clips',c.id);return b?URL.createObjectURL(b):null}catch(e){return null}
   },
   async clipBlob(c){
     if(!c)return null;
     if(c.kind==='asset'){try{const r=await fetch('/_blob/'+c.id);return r.ok?await r.blob():null}catch(e){return null}}
+    if(c.kind==='gh')return GH.clipBlob(c);
     try{return await IDB.get('clips',c.id)||null}catch(e){return null}
   },
   async flushLocal(){
@@ -402,9 +435,178 @@ const Store={
   },
   setSettings(p){
     Object.assign(this.settings,p);ls.set('lockin.settings',this.settings);this.emit();
+    if(GH.on()&&Object.keys(p).some(k=>GH.SET.includes(k)))GH.saveSettings();
     if(this.col){this.dirtySettings=true;clearTimeout(this._st);this._st=setTimeout(()=>{this.write('settings',()=>this.col.doc('settings').set({...this.settings})).finally(()=>{this.dirtySettings=false})},700)}
   },
   list(){return [...this.sessions.values()].sort((a,b)=>b.start-a.start)}
+};
+
+/* ---------- GitHub sync (camera copy only): sessions and videos in your own private repo ---------- */
+const GH={cfg:ls.get('lockin.gh')||null,state:'off',msg:'',q:Promise.resolve(),n:0,err:null,shas:new Map(),last:0,setT:0,pulling:false,
+  SET:['pomoFocus','pomoBreak','pomoRounds','goalMin','dailyGoal','mode','lapseSec','sound','actCheck'],
+  on(){return !Store.inClaude()&&!!(this.cfg&&this.cfg.token&&this.cfg.repo&&this.cfg.branch)},
+  set(st,msg){this.state=st;this.msg=msg||'';Store.emit()},
+  key(c){return 'gh_'+String(c.path||'').replace(/^clips\//,'').replace(/\.\w+$/,'')},
+  async api(path,o={}){
+    const h={Accept:o.raw?'application/vnd.github.raw':'application/vnd.github+json',Authorization:'Bearer '+this.cfg.token};
+    if(o.body)h['Content-Type']='application/json';
+    const r=await fetch('https://api.github.com/repos/'+this.cfg.repo+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store'});
+    if(r.status===401)throw {gh:401};
+    return r;
+  },
+  ref(){return 'ref='+encodeURIComponent(this.cfg.branch)},
+  b64(blob){return blobToDataURL(blob).then(u=>u.slice(u.indexOf(',')+1))},
+  b64t(str){const b=new TextEncoder().encode(str);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)},
+  run(fn){
+    this.n++;if(this.state!=='error')this.set('syncing');
+    const p=this.q.then(fn);
+    this.q=p.then(()=>{},e=>{console.warn('gh',e);this.err=e&&e.gh===401?'key':e&&e.gh===403?'write':'net'}).then(()=>{
+      if(--this.n===0){if(this.err){const m=this.err;this.err=null;this.set('error',m)}else{this.last=Date.now();this.set('ok')}}});
+    return this.q;
+  },
+  async connect(repo,token){
+    repo=String(repo||'').trim().replace(/^https?:\/\/(www\.)?github\.com\//i,'').replace(/\.git$/i,'').replace(/\/+$/,'');token=String(token||'').trim();
+    if(!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)||/\.\./.test(repo))return 'Type the repo as owner/name, like Ali-Z-10/lockin-data.';
+    if(!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,255}$/.test(token))return "That doesn't look like a GitHub key. It should start with github_pat_.";
+    let r;
+    try{r=await fetch('https://api.github.com/repos/'+repo,{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token},cache:'no-store'})}
+    catch(e){return "Couldn't reach GitHub. Check your internet and try again."}
+    if(r.status===401)return "GitHub didn't accept that key. Make a new one and paste it again.";
+    if(r.status===404||r.status===403)return "That key can't open "+repo+". Check the repo name, and that the key was made for this repo.";
+    if(!r.ok)return 'GitHub said no ('+r.status+'). Try again in a minute.';
+    let j;try{j=await r.json()}catch(e){return 'GitHub sent back something odd. Try again.'}
+    if(!j||j.private!==true)return repo+' is public. Lockin only syncs to a private repo, since it holds videos of you.';
+    this.cfg={repo:j.full_name&&j.full_name.toLowerCase()===repo.toLowerCase()?j.full_name:repo,token,branch:typeof j.default_branch==='string'&&/^[\w.\/-]{1,100}$/.test(j.default_branch)?j.default_branch:'main'};
+    ls.set('lockin.gh',this.cfg);this.shas.clear();this.err=null;this.state='ok';
+    this.sync();return '';
+  },
+  disconnect(){this.cfg=null;ls.del('lockin.gh');this.shas.clear();this.set('off')},
+  boot(){
+    if(this.on())this.sync();
+    setInterval(()=>{if(this.on()&&document.visibilityState==='visible'&&Date.now()-this.last>110000)this.sync()},30000);
+    document.addEventListener('visibilitychange',()=>{if(this.on()&&document.visibilityState==='visible'&&Date.now()-this.last>15000)this.sync()});
+    window.addEventListener('online',()=>{if(this.on())this.sync()});
+  },
+  sync(){
+    if(!this.on()||this.pulling)return this.q;
+    this.pulling=true;
+    return this.run(async()=>{try{await this.pull()}finally{this.pulling=false}});
+  },
+  clean(x,id){
+    const s=cleanSession(x);if(!s||s.id!==id)return null;delete s.imported;
+    const c=x.clip;
+    if(c&&typeof c==='object'&&c.kind==='gh'&&typeof c.path==='string'&&new RegExp('^clips/'+id+'\\.(mp4|webm)$').test(c.path)&&/^video\/(mp4|webm)$/.test(c.type))s.clip={kind:'gh',path:c.path,type:c.type};
+    return s;
+  },
+  async pull(){
+    if(!this.on())return;
+    const repo=this.cfg.repo;
+    const r=await this.api('/git/trees/'+encodeURIComponent(this.cfg.branch)+'?recursive=1');
+    let tree=[];
+    if(r.ok){const j=await r.json();tree=Array.isArray(j.tree)?j.tree:[]}
+    else if(r.status===409||r.status===404)tree=[];
+    else throw {gh:r.status};
+    this.shas.clear();const remote=new Map();let setSha=null;
+    for(const e of tree){
+      if(!e||e.type!=='blob'||typeof e.path!=='string'||typeof e.sha!=='string')continue;
+      this.shas.set(e.path,e.sha);
+      const m=/^sessions\/([a-z0-9]{6,40})\.json$/i.exec(e.path);if(m)remote.set(m[1],e.sha);
+      if(e.path==='settings.json')setSha=e.sha;
+    }
+    let changed=false;
+    for(const [id,sha] of remote){
+      const loc=Store.sessions.get(id);
+      if(loc&&((loc._gh===sha&&loc._ghr===repo)||loc._dirty))continue;
+      const rr=await this.api('/contents/sessions/'+id+'.json?'+this.ref(),{raw:true});if(!rr.ok)continue;
+      let x;try{x=await rr.json()}catch(e){continue}
+      const s=this.clean(x,id);if(!s)continue;
+      if(loc){for(const k of ['sheet','sheetN','sent'])if(loc[k]!==undefined)s[k]=loc[k];if(s.clip&&loc.clip&&loc.clip.local)s.clip.local=loc.clip.local}
+      s._gh=sha;s._ghr=repo;Store.sessions.set(id,s);IDB.put('sessions',s).catch(()=>{});changed=true;
+    }
+    for(const s of [...Store.sessions.values()])
+      if(s._ghr===repo&&s._gh&&!s._dirty&&!remote.has(s.id)){Store.sessions.delete(s.id);IDB.del('sessions',s.id).catch(()=>{});if(s.clip)Store.dropClip(s.clip);changed=true}
+    if(setSha&&setSha!==this.cfg.setSha&&!this.setT){
+      try{const g=await this.api('/contents/settings.json?'+this.ref(),{raw:true});
+        if(g.ok){const v=await g.json();const p={};
+          for(const k of this.SET)if(v&&typeof v[k]===typeof DEF[k]&&(typeof DEF[k]!=='number'||(isFinite(v[k])&&v[k]>=0&&v[k]<=1440))&&(k!=='mode'||MODES[v[k]]))p[k]=v[k];
+          Object.assign(Store.settings,p);ls.set('lockin.settings',Store.settings);this.cfg.setSha=setSha;ls.set('lockin.gh',this.cfg);changed=true}}catch(e){if(e&&e.gh)throw e}
+    }
+    if(changed)Store.emit();
+    for(const s of [...Store.sessions.values()])if(s._dirty||s._ghr!==repo)this.push(s.id);
+  },
+  async shaOf(path){
+    const dir=path.slice(0,path.lastIndexOf('/')),name=path.slice(path.lastIndexOf('/')+1);
+    const r=await this.api('/contents/'+(dir||'')+'?'+this.ref());if(!r.ok)return null;
+    const j=await r.json();const f=Array.isArray(j)?j.find(x=>x&&x.name===name):null;
+    if(f)this.shas.set(path,f.sha);return f?f.sha:null;
+  },
+  async put(path,content,message){
+    for(let i=0;i<4;i++){
+      const sha=this.shas.get(path);
+      const r=await this.api('/contents/'+path,{method:'PUT',body:{message,content,branch:this.cfg.branch,...(sha?{sha}:{})}});
+      if(r.ok){const j=await r.json();this.shas.set(path,j.content.sha);return j}
+      if(r.status===409||r.status===422){this.shas.delete(path);await this.shaOf(path);await sleep(500*(i+1));continue}
+      if(r.status===403){let m='';try{m=(await r.json()).message||''}catch(e){}throw {gh:/rate limit/i.test(m)?'rate':403}}
+      throw {gh:r.status};
+    }
+    throw {gh:'conflict'};
+  },
+  push(id){
+    return this.run(async()=>{
+      if(!this.on())return;
+      const s=Store.sessions.get(id);if(!s)return;
+      const repo=this.cfg.repo;
+      if(s.clip&&s.clip.kind==='local'){
+        const b=await IDB.get('clips',s.clip.id).catch(()=>null);
+        if(b&&b.size<=40*1048576){
+          const type=/webm/.test(b.type||s.clip.type||'')?'video/webm':'video/mp4',path='clips/'+s.id+'.'+(type==='video/webm'?'webm':'mp4');
+          await this.put(path,await this.b64(b),'Lockin video '+s.id);
+          s.clip={kind:'gh',path,type,local:s.clip.id};
+        }
+      }
+      const out={};for(const k of ['id','start','end','focusMs','mode','label','segs','device','camera','goalMin','pomo','completed','thumb'])if(s[k]!==undefined)out[k]=s[k];
+      out.clip=s.clip&&s.clip.kind==='gh'?{kind:'gh',path:s.clip.path,type:s.clip.type}:null;
+      const j=await this.put('sessions/'+s.id+'.json',this.b64t(JSON.stringify(out)),'Lockin session '+s.id);
+      s._gh=j.content.sha;s._ghr=repo;delete s._dirty;
+      if(Store.sessions.get(id)===s){IDB.put('sessions',s).catch(()=>{});Store.emit()}
+    });
+  },
+  del(s){
+    return this.run(async()=>{
+      if(!this.on()){if(s.clip)Store.dropClip(s.clip);return}
+      const paths=['sessions/'+s.id+'.json'];if(s.clip&&s.clip.kind==='gh')paths.push(s.clip.path);
+      for(const p of paths){
+        for(let i=0;i<3;i++){
+          const sha=this.shas.get(p)||await this.shaOf(p);if(!sha)break;
+          const r=await this.api('/contents/'+p,{method:'DELETE',body:{message:'Delete '+s.id,sha,branch:this.cfg.branch}});
+          if(r.ok||r.status===404){this.shas.delete(p);break}
+          if(r.status===409||r.status===422){this.shas.delete(p);await sleep(500*(i+1));continue}
+          if(r.status===403)throw {gh:403};
+          throw {gh:r.status};
+        }
+      }
+      if(s.clip)Store.dropClip(s.clip);
+    });
+  },
+  saveSettings(){
+    clearTimeout(this.setT);
+    this.setT=setTimeout(()=>{this.run(async()=>{
+      if(!this.on())return;const v={};for(const k of this.SET)v[k]=Store.settings[k];
+      const j=await this.put('settings.json',this.b64t(JSON.stringify(v)),'Lockin settings');
+      this.cfg.setSha=j.content.sha;ls.set('lockin.gh',this.cfg);
+    }).finally(()=>{this.setT=0})},1500);
+  },
+  async clipBlob(c){
+    if(c.local){const b=await IDB.get('clips',c.local).catch(()=>null);if(b)return b}
+    const key=this.key(c);
+    const b=await IDB.get('clips',key).catch(()=>null);if(b)return b;
+    if(!this.on()||!/^clips\/[a-z0-9]{6,40}\.(mp4|webm)$/i.test(c.path))return null;
+    try{
+      const r=await this.api('/contents/'+c.path+'?'+this.ref(),{raw:true});if(!r.ok)return null;
+      const blob=new Blob([await r.arrayBuffer()],{type:c.type||'video/mp4'});
+      IDB.put('clips',blob,key).catch(()=>{});return blob;
+    }catch(e){return null}
+  }
 };
 
 /* ---------- saving files ---------- */
@@ -662,7 +864,7 @@ async function showClip(s){
   const v=$('#shVid');if(curURL&&curURL.startsWith('blob:'))URL.revokeObjectURL(curURL);curURL=null;
   if(!s.clip){setClipMsg(ICON_CAMOFF+'<span>'+(s.camera?'No timelapse for this session.':'Camera was off for this session.')+'</span>');return}
   const u=await Store.clipURL(s.clip);
-  if(!u){setClipMsg(ICON_CAM+'<span>This video is saved on your other device.</span>');return}
+  if(!u){setClipMsg(ICON_CAM+'<span>'+(s.clip.kind==='gh'?(GH.on()?"Couldn't download this video right now. Check your internet and open it again.":'This video is in your GitHub sync. Turn on GitHub sync in Settings to watch it here.'):'This video is saved on your other device.')+'</span>');return}
   curURL=u;v.src=u;v.hidden=false;$('#shOff').hidden=true;v.play().catch(()=>{});
   v.onerror=()=>setClipMsg(ICON_CAM+"<span>This browser can't play this video.</span>");
 }
@@ -911,7 +1113,7 @@ function renderHistory(){
     const k=dayKey(s.start);
     if(k!==lastDay){if(lastDay)out+='</div>';out+=`<div class="day"><h4><span>${esc(fmtDay(s.start))}</span><span>${esc(fmtDur(dt.get(k)||0))}</span></h4>`;lastDay=k}
     const th=s.thumb&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.thumb)?`<img class="th" alt="" src="${s.thumb}">`:`<span class="th">${s.camera?ICON_CAM:ICON_CAMOFF}</span>`;
-    out+=`<button class="item" data-sid="${esc(s.id)}">${th}<span class="m"><b>${esc(s.label||'Focus session')}</b><small>${esc(fmtTime(s.start))} · ${esc(MODES[s.mode]||'Focus')}${s.clip?' · video':''}${s._local?' · not synced yet':''}</small></span><span class="d">${esc(fmtDur(s.focusMs))}</span></button>`;
+    out+=`<button class="item" data-sid="${esc(s.id)}">${th}<span class="m"><b>${esc(s.label||'Focus session')}</b><small>${esc(fmtTime(s.start))} · ${esc(MODES[s.mode]||'Focus')}${s.clip?' · video':''}${s._local||(GH.on()&&(s._dirty||s._ghr!==GH.cfg.repo))?' · not synced yet':''}</small></span><span class="d">${esc(fmtDur(s.focusMs))}</span></button>`;
   }
   $('#hist').innerHTML=out+'</div>';
 }
@@ -921,9 +1123,15 @@ $('#hist').onclick=e=>{const b=e.target.closest('[data-sid]');if(!b)return;const
 async function renderPrefs(){
   const st=Store.settings;setVal('#dg',st.dailyGoal);setVal('#ls',st.lapseSec);$('#mirT').checked=!!st.mirror;$('#sndT').checked=!!st.sound;$('#darkT').checked=st.darkAuto!==false;$('#actT').checked=st.actCheck!==false;
   $('#sendAllRow').hidden=Store.inClaude();if(!Store.inClaude()){const n=[...Store.sessions.values()].filter(x=>!x.sent).length;$('#sendAllBtn').disabled=!n;$('#sendAllBtn').textContent=n?`Send ${n}`:'All sent'}
-  $('#syncInfo').textContent=Store.mode==='cloud'?'On. Sessions, stats and settings sync through your Claude account to every device you open this on.':Store.mode==='connecting'?'Connecting…':Store.inClaude()?'Not connected right now, so new sessions are kept on this device and will sync when it reconnects.':'This is the camera copy, so sessions stay on this device. Send them to your synced Lockin to add them to your stats.';
+  if(!Store.inClaude()){const on=GH.on(),b=$('#ghBtn');$('#ghRow').hidden=false;$('#ghEdit').hidden=!on;let t;
+    if(!on){t='Save your sessions and videos to your private GitHub repo, so your phone and laptop both see them.';b.textContent='Set up'}
+    else if(GH.state==='error'){t=GH.msg==='key'?"GitHub didn't accept your key. It may have expired. Tap Fix and paste a new one.":GH.msg==='write'?'Your key can read but not save. Make one with Contents set to Read and write, then tap Fix.':"Couldn't reach GitHub just now. Lockin will try again.";b.textContent=GH.msg==='key'||GH.msg==='write'?'Fix':'Sync now'}
+    else if(GH.state==='syncing'){t='Syncing with '+GH.cfg.repo+'…';b.textContent='Sync now'}
+    else{t='On. Sessions and videos save to '+GH.cfg.repo+(GH.last?'. Last synced '+fmtTime(GH.last)+'.':'.');b.textContent='Sync now'}
+    $('#ghInfo').textContent=t}
+  $('#syncInfo').textContent=!Store.inClaude()&&GH.on()?'This is the camera copy. GitHub sync keeps your sessions, stats and videos the same on every device you set it up on.':Store.mode==='cloud'?'On. Sessions, stats and settings sync through your Claude account to every device you open this on.':Store.mode==='connecting'?'Connecting…':Store.inClaude()?'Not connected right now, so new sessions are kept on this device and will sync when it reconnects.':'This is the camera copy, so sessions stay on this device until you turn on GitHub sync below.';
   if(Store.assets){try{const {usage:u}=await Store.assets.list();$('#storeInfo').textContent=`${u.files} video${u.files===1?'':'s'}, ${(u.bytes/1048576).toFixed(1)} MB of ${(u.maxBytes/1048576/1024).toFixed(u.maxBytes>=1073741824?1:2)} GB used.`}catch(e){}}
-  else $('#storeInfo').textContent=Store.mode==='cloud'?'Videos sync when the storage connects.':'Videos are kept on this device.';
+  else $('#storeInfo').textContent=!Store.inClaude()&&GH.on()?'Videos save to your GitHub repo. Each one downloads the first time you open it on another device.':Store.mode==='cloud'?'Videos sync when the storage connects.':'Videos are kept on this device.';
   if(Store.inClaude()&&DEVICE==='laptop'){try{const dk=await window.claude.use('desktop');const st=dk&&dk.install?await dk.install.state():null;
     const b=$('#instBtn');$('#instRow').hidden=!(st==='available'||st==='installed');
     b.textContent=st==='installed'?'Open':'Install';b.onclick=async()=>{try{st==='installed'?await dk.install.open?.():await dk.install.request()}catch(e){toast("Couldn't install it from here.")}}}catch(e){}}
@@ -1104,20 +1312,28 @@ function route(){
 }
 window.addEventListener('hashchange',route);
 function render(){
-  const p=$('#pill');p.className='pill '+(Store.mode==='cloud'?'ok':Store.mode==='local'&&Store.inClaude()?'warn':'');
-  p.lastElementChild.textContent=Store.mode==='cloud'?'Synced':Store.mode==='connecting'?'Connecting':Store.inClaude()?'Offline':'This device';
+  const p=$('#pill'),gon=GH.on();p.className='pill '+(Store.mode==='cloud'||(gon&&GH.state!=='error')?'ok':(Store.mode==='local'&&Store.inClaude())||(gon&&GH.state==='error')?'warn':'');
+  p.lastElementChild.textContent=Store.mode==='cloud'?'Synced':Store.mode==='connecting'?'Connecting':Store.inClaude()?'Offline':gon?(GH.state==='error'?'Sync problem':GH.state==='syncing'?'Syncing':'Synced'):'This device';
   if(!$('#v-focus').hidden){if(!S)renderFocus();else drawClock();checkRecover();const t=todayMs(),g=Store.settings.dailyGoal*MIN;$('#todayBar').style.width=Math.min(100,g?t/g*100:0)+'%';$('#todayTxt').textContent=`Today ${fmtDur(t)}`}
   $('#impRow').hidden=!Store.inClaude();
   if(!$('#v-history').hidden)renderHistory();
   if(!$('#v-stats').hidden)renderStats();
   if(!$('#v-prefs').hidden)renderPrefs();
 }
+function openGH(){$('#ghRepo').value=GH.cfg?GH.cfg.repo:'Ali-Z-10/lockin-data';$('#ghKey').value='';$('#ghErr').hidden=true;$('#ghOff').hidden=!GH.on();$('#ghDlg').hidden=false;setTimeout(()=>$('#ghKey').focus(),50)}
+$('#ghBtn').onclick=()=>{if(!GH.on()||(GH.state==='error'&&GH.msg!=='net'))openGH();else{GH.sync();toast('Syncing with GitHub…')}};
+$('#ghEdit').onclick=openGH;
+$('#ghCancel').onclick=()=>{$('#ghKey').value='';$('#ghDlg').hidden=true};
+$('#ghGo').onclick=async()=>{const b=$('#ghGo');b.disabled=true;b.textContent='Checking…';let err;try{err=await GH.connect($('#ghRepo').value,$('#ghKey').value)}catch(e){err='Something went wrong. Try again.'}b.disabled=false;b.textContent='Connect';
+  if(err){$('#ghErr').textContent=err;$('#ghErr').hidden=false;return}
+  $('#ghKey').value='';$('#ghDlg').hidden=true;toast('GitHub sync is on. Your sessions and videos are uploading.')};
+$('#ghOff').onclick=async()=>{$('#ghDlg').hidden=true;if(!await ask('Turn off GitHub sync on this device? Your sessions stay here and in your repo, and this device forgets the key.','Turn off'))return;GH.disconnect();toast('GitHub sync is off on this device.')};
 $('#stageOff').addEventListener('click',e=>{if(e.target.closest('#camRetry')){Cam.retry()}});
 let rq=0;Store.on(()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(render)});
 setInterval(()=>{if(S&&!$('#v-focus').hidden){const t=todayMs(),g=Store.settings.dailyGoal*MIN;$('#todayBar').style.width=Math.min(100,g?t/g*100:0)+'%';$('#todayTxt').textContent=`Today ${fmtDur(t)}`}},5000);
 route();
 Store.init();
-window.__lockin={importFile,exportSessions,cleanSession,Store,get S(){return S},get frames(){return frames},renderLapse,framesFromFile,makeSticker,endSession};
+window.__lockin={IDB,GH,importFile,exportSessions,cleanSession,Store,get S(){return S},get frames(){return frames},renderLapse,framesFromFile,makeSticker,endSession};
 }
 </script>
 </body>
