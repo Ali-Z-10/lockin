@@ -24,7 +24,7 @@ header h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.02em}
 .pill{margin-left:auto;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;background:var(--s1);border:1px solid var(--line);padding:4px 10px;border-radius:99px}
 .pill i{width:7px;height:7px;border-radius:50%;background:var(--mut)}
 .pill.ok i{background:var(--ok)}.pill.warn i{background:var(--acc)}
-[hidden]{display:none!important}
+section[hidden]{display:none}
 .stage{position:relative;aspect-ratio:4/3;background:var(--s1);border-radius:var(--r);overflow:hidden;margin-top:6px;border:1px solid var(--line)}
 @media(min-width:700px){.stage{aspect-ratio:16/9}}
 .stage video{width:100%;height:100%;object-fit:cover;display:block}
@@ -32,6 +32,7 @@ header h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.02em}
 .off{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:var(--mut);font-size:15px}
 .off svg{width:44px;height:44px;opacity:.8}
 .off b{color:var(--ink);font-weight:600}
+.off .retry{margin-top:6px;min-height:44px;padding:0 22px;border-radius:999px;background:var(--acc);color:#000;font-weight:700;font-size:15px}
 .rec{position:absolute;top:12px;left:12px;display:none;align-items:center;gap:7px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600}
 .rec i{width:9px;height:9px;border-radius:50%;background:var(--acc);animation:bl 1.4s infinite}
 .rec.paused i{animation:none;background:var(--mut)}
@@ -428,19 +429,68 @@ function chime(n=2){
 }
 
 /* ---------- camera ---------- */
-const Cam={stream:null,ok:null,why:'',
-  async start(){
-    if(this.stream&&this.stream.getVideoTracks().some(t=>t.readyState==='live'))return true;
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){this.ok=false;this.why='nocam';return false}
-    try{
-      this.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
-      const v=$('#cam');v.srcObject=this.stream;await v.play().catch(()=>{});
-      this.ok=true;this.why='';return true;
-    }catch(e){this.ok=false;this.why=(e&&e.name)||'err';return false}
+const Cam={stream:null,state:'idle',why:'',slow:false,_p:null,_gen:0,
+  get ok(){return this.state==='live'},
+  changed(){if(S&&S.camera&&!S.live&&this.live()){S.live=true;persist()}try{cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{render();if(S)previewCam()})}catch(e){}},
+  set(st,why){this.state=st;this.why=why||'';if(st!=='starting')this.slow=false;
+    this.changed()},
+  start(){
+    if(this._p)return this._p;
+    if(this.live()){if(this.state!=='live')this.set('live');return Promise.resolve(true)}
+    this._p=this._start().finally(()=>{this._p=null});
+    return this._p;
   },
-  stop(){if(this.stream){for(const t of this.stream.getTracks())t.stop();this.stream=null}const v=$('#cam');v.srcObject=null},
+  async _start(){
+    const gen=++this._gen,v=$('#cam');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){this.set('error','nocam');return false}
+    this.set('starting');
+    const slowT=setTimeout(()=>{if(gen===this._gen&&this.state==='starting'){this.slow=true;this.changed()}},4000);
+    try{
+      let t=this.stream&&this.stream.getVideoTracks()[0];
+      if(!t||t.readyState!=='live'){
+        this.stop(true);
+        let st;
+        try{st=await withTimeout(navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false}),20000,'timeout')}
+        catch(e){if(e&&e.name==='OverconstrainedError')st=await withTimeout(navigator.mediaDevices.getUserMedia({video:true,audio:false}),20000,'timeout');else throw e}
+        if(gen!==this._gen){st.getTracks().forEach(x=>x.stop());return false}
+        this.stream=st;t=st.getVideoTracks()[0];
+        if(!t)throw Object.assign(new Error('no track'),{name:'NotFoundError'});
+        t.addEventListener('ended',()=>{if(this.stream===st){this.stream=null;v.srcObject=null;this.set('error','ended')}});
+        t.addEventListener('mute',()=>this.changed());
+        t.addEventListener('unmute',()=>this.changed());
+      }
+      if(v.srcObject!==this.stream)v.srcObject=this.stream;
+      v.muted=true;
+      const pl=v.play();if(pl&&pl.catch)pl.catch(()=>{});
+      await waitVideo(v,t,10000);
+      if(gen!==this._gen)return false;
+      this.set('live');return true;
+    }catch(e){
+      if(gen!==this._gen)return false;
+      const why=(e&&(e.name||e.message))||'err';
+      if(why==='timeout')this.stop(true);
+      this.set('error',why);return false;
+    }finally{clearTimeout(slowT)}
+  },
+  retry(){this._gen++;this._p=null;this.stop(true);return this.start()},
+  stop(quiet){if(this.stream){for(const t of this.stream.getTracks())t.stop();this.stream=null}const v=$('#cam');v.srcObject=null;
+    if(!quiet){this._gen++;this._p=null;this.state='idle';this.why='';this.slow=false}},
   live(){const t=this.stream&&this.stream.getVideoTracks()[0];const v=$('#cam');return !!(t&&t.readyState==='live'&&!t.muted&&v.readyState>=2&&v.videoWidth)}
 };
+function withTimeout(p,ms,why){return new Promise((res,rej)=>{const id=setTimeout(()=>{rej(Object.assign(new Error(why),{name:why}));p.then(st=>{if(st&&st.getTracks)st.getTracks().forEach(x=>x.stop())},()=>{})},ms);p.then(x=>{clearTimeout(id);res(x)},e=>{clearTimeout(id);rej(e)})})}
+function waitVideo(v,t,ms){
+  return new Promise((res,rej)=>{
+    const ok=()=>v.readyState>=2&&v.videoWidth>0&&t.readyState==='live'&&!t.muted;
+    if(ok())return res();
+    const evs=['loadedmetadata','loadeddata','canplay','playing','resize'];
+    const done=(f)=>{clearInterval(iv);clearTimeout(to);evs.forEach(e=>v.removeEventListener(e,chk));t.removeEventListener('unmute',chk);t.removeEventListener('ended',end);f()};
+    const chk=()=>{if(v.paused){const pl=v.play();if(pl&&pl.catch)pl.catch(()=>{})}if(ok())done(res)};
+    const end=()=>done(()=>rej(Object.assign(new Error('ended'),{name:'ended'})));
+    evs.forEach(e=>v.addEventListener(e,chk));t.addEventListener('unmute',chk);t.addEventListener('ended',end);
+    const iv=setInterval(chk,250);
+    const to=setTimeout(()=>done(()=>rej(Object.assign(new Error('timeout'),{name:'timeout'}))),ms);
+  });
+}
 
 /* ---------- session engine ---------- */
 let S=null; // active session
@@ -456,8 +506,8 @@ async function startSession(){
   S={id:rid(),start:Date.now(),mode:st.mode,label:$('#label').value.trim(),camera:!!st.camera,segs:[],cur:Date.now(),paused:false,phase:'focus',round:1,roundBase:0,breakLeft:0,breakEnd:0,
      goalMs:st.goalMin*MIN,pomo:{focus:st.pomoFocus,brk:st.pomoBreak,rounds:st.pomoRounds},device:DEVICE};
   frames=[];capEvery=1000;lastCap=-1e9;
-  if(S.camera&&!Cam.live())await Cam.start();
-  S.live=S.camera&&Cam.ok;
+  if(S.camera&&!Cam.live()){const p=Cam.start();await Promise.race([p,new Promise(r=>setTimeout(r,3000))])}
+  S.live=S.camera&&Cam.live();
   try{wake=await navigator.wakeLock?.request('screen')}catch(e){wake=null}
   Dark.last=Date.now();
   $('#note').textContent=!wake&&DEVICE==='phone'?'If your phone locks itself mid-session, set a longer Screen timeout in your phone\'s Display settings.':'';
@@ -684,17 +734,33 @@ $('#clipFile').onchange=async e=>{
 };
 
 /* ---------- Focus view ---------- */
+function camMsg(){
+  const w=Cam.why,inC=Store.inClaude();
+  const keep='<span>Your time still counts, and you can add a clip at the end.</span>';
+  if(inC&&(w==='NotAllowedError'||w==='SecurityError'||w==='nocam'))
+    return {t:'Live camera is blocked here',d:'<span>Your time still counts. Film yourself with your phone\'s Camera app (Video, then Time lapse), then tap Add a clip when you finish.</span>',r:false};
+  if(w==='NotAllowedError'||w==='SecurityError')return {t:'Chrome is blocking the camera',d:'<span>Tap the icon left of the address, set Camera to Allow, then tap Retry.</span>',r:true};
+  if(w==='NotReadableError'||w==='AbortError'||w==='TrackStartError')return {t:'The camera is busy',d:'<span>Close any app using it (Camera, Meet, Zoom), then tap Retry.</span>',r:true};
+  if(w==='NotFoundError'||w==='nocam'||w==='DevicesNotFoundError'||w==='OverconstrainedError')return {t:'No camera found',d:keep,r:true};
+  if(w==='ended')return {t:'The camera stopped',d:'<span>Another app may have taken it. Tap Retry.</span>',r:true};
+  if(w==='timeout')return {t:'The camera didn\'t start',d:'<span>Tap Retry. If it still won\'t start, reload the page.</span>',r:true};
+  return {t:'The camera didn\'t start',d:'<span>Tap Retry, or reload the page.</span>',r:true};
+}
 function previewCam(){
   const st=Store.settings,off=$('#stageOff'),v=$('#cam');
   v.classList.toggle('mir',!!st.mirror);
-  if(S&&S.live){off.hidden=true;return}
-  if(!st.camera){Cam.stop();off.hidden=false;off.innerHTML=ICON_CAMOFF+'<b>Camera off</b><span>Just the timer this time.</span>';return}
+  if(S&&S.live&&Cam.live()){off.hidden=true;return}
+  if(!st.camera&&!S){Cam.stop();off.hidden=false;off.innerHTML=ICON_CAMOFF+'<b>Camera off</b><span>Just the timer this time.</span>';return}
+  if(S&&!S.camera){off.hidden=false;off.innerHTML=ICON_CAMOFF+'<b>Camera off</b><span>Just the timer this time.</span>';return}
   if(Cam.live()){off.hidden=true;return}
-  if(Cam.ok===false){off.hidden=false;off.innerHTML=ICON_CAM+(Cam.why==='NotAllowedError'||Cam.why==='SecurityError'||Cam.why==='nocam'
-    ?'<b>Live camera is blocked here</b><span>Your time still counts. Film yourself with your phone\'s Camera app (Video, then Time lapse), then tap Add a clip when you finish.</span>'
-    :'<b>No camera found</b><span>Your time still counts, and you can add a clip at the end.</span>');return}
-  off.hidden=false;off.innerHTML=ICON_CAM+'<b>Camera</b><span>Starting the camera…</span>';
-  Cam.start().then(()=>{if(!S||!S.live)previewCam()});
+  let html;
+  if(Cam.state==='error'){const m=camMsg();html=ICON_CAM+'<b>'+m.t+'</b>'+m.d+(m.r?'<button class="retry" id="camRetry">Retry</button>':'')}
+  else if(Cam.state==='live'&&S&&S.live){html=ICON_CAM+'<b>Camera paused</b><span>It picks up again when the camera comes back.</span>'}
+  else{
+    if(Cam.state==='idle'||(Cam.state==='live'&&!Cam.live()))Cam.start();
+    html=ICON_CAM+'<b>Camera</b>'+(Cam.slow?'<span>Still starting. If Chrome asks, tap Allow.</span><button class="retry" id="camRetry">Retry</button>':'<span>Starting the camera…</span>');
+  }
+  off.hidden=false;if(off.innerHTML!==html)off.innerHTML=html;
 }
 function drawClock(){
   const el=$('#clock'),sub=$('#csub');
@@ -1046,6 +1112,7 @@ function render(){
   if(!$('#v-stats').hidden)renderStats();
   if(!$('#v-prefs').hidden)renderPrefs();
 }
+$('#stageOff').addEventListener('click',e=>{if(e.target.closest('#camRetry')){Cam.retry()}});
 let rq=0;Store.on(()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(render)});
 setInterval(()=>{if(S&&!$('#v-focus').hidden){const t=todayMs(),g=Store.settings.dailyGoal*MIN;$('#todayBar').style.width=Math.min(100,g?t/g*100:0)+'%';$('#todayTxt').textContent=`Today ${fmtDur(t)}`}},5000);
 route();
